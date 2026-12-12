@@ -6,6 +6,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BA0000000000000000000001 /* EarbudLabUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA0000000000000000000002 /* EarbudLabUITests.swift */; };
 		AC0000000000000000000001 /* EarbudLabApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000001 /* EarbudLabApp.swift */; };
 		AC0000000000000000000002 /* BluetoothProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000002 /* BluetoothProbe.swift */; };
 		AC0000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000004 /* ContentView.swift */; };
@@ -13,7 +14,19 @@
 		AC0000000000000000000006 /* EarbudCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000002 /* EarbudCore */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		BA0000000000000000000004 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000002;
+			remoteInfo = EarbudLab;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
+		BA0000000000000000000002 /* EarbudLabUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EarbudLabUITests.swift; sourceTree = "<group>"; };
+		BA0000000000000000000003 /* EarbudLabUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EarbudLabUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		AB0000000000000000000001 /* EarbudLabApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EarbudLabApp.swift; sourceTree = "<group>"; };
 		AB0000000000000000000002 /* BluetoothProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BluetoothProbe.swift; sourceTree = "<group>"; };
 		AB0000000000000000000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
@@ -23,6 +36,7 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		BA0000000000000000000005 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		AD0000000000000000000002 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -32,10 +46,17 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		BA0000000000000000000006 /* UITests */ = {
+			isa = PBXGroup;
+			children = (BA0000000000000000000002 /* EarbudLabUITests.swift */,);
+			path = UITests;
+			sourceTree = "<group>";
+		};
 		AA0000000000000000000010 = {
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000011 /* App */,
+				BA0000000000000000000006 /* UITests */,
 				AA0000000000000000000012 /* Config */,
 				AA0000000000000000000013 /* Products */,
 			);
@@ -62,13 +83,28 @@
 		};
 		AA0000000000000000000013 /* Products */ = {
 			isa = PBXGroup;
-			children = (AB0000000000000000000008 /* EarbudLab.app */,);
+			children = (AB0000000000000000000008 /* EarbudLab.app */, BA0000000000000000000003 /* EarbudLabUITests.xctest */,);
 			name = Products;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		BA0000000000000000000007 /* EarbudLabUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BA0000000000000000000008;
+			buildPhases = (
+				BA0000000000000000000009 /* Sources */,
+				BA0000000000000000000005 /* Frameworks */,
+				BA000000000000000000000A /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (BA000000000000000000000B /* PBXTargetDependency */,);
+			name = EarbudLabUITests;
+			productName = EarbudLabUITests;
+			productReference = BA0000000000000000000003 /* EarbudLabUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 		AA0000000000000000000002 /* EarbudLab */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = AE0000000000000000000012 /* Build configuration list for PBXNativeTarget "EarbudLab" */;
@@ -94,6 +130,7 @@
 				BuildIndependentTargetsInParallel = 1;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
+					BA0000000000000000000007 = {CreatedOnToolsVersion = 16.0; TestTargetID = AA0000000000000000000002; };
 					AA0000000000000000000002 = {CreatedOnToolsVersion = 16.0; };
 				};
 			};
@@ -107,11 +144,12 @@
 			productRefGroup = AA0000000000000000000013 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (AA0000000000000000000002 /* EarbudLab */,);
+			targets = (AA0000000000000000000002 /* EarbudLab */, BA0000000000000000000007 /* EarbudLabUITests */,);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		BA000000000000000000000A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		AD0000000000000000000003 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -121,6 +159,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		BA0000000000000000000009 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (BA0000000000000000000001 /* EarbudLabUITests.swift in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
 		AD0000000000000000000001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -133,7 +172,35 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		BA000000000000000000000B = {isa = PBXTargetDependency; target = AA0000000000000000000002 /* EarbudLab */; targetProxy = BA0000000000000000000004; };
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		BA000000000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.EarbudLabUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = EarbudLab;
+			};
+			name = Debug;
+		};
+		BA000000000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.EarbudLabUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = EarbudLab;
+			};
+			name = Release;
+		};
 		AE0000000000000000000001 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -205,6 +272,12 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		BA0000000000000000000008 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (BA000000000000000000000C /* Debug */, BA000000000000000000000D /* Release */,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AE0000000000000000000011 /* Build configuration list for PBXProject "EarbudLab" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (AE0000000000000000000001 /* Debug */, AE0000000000000000000002 /* Release */,);

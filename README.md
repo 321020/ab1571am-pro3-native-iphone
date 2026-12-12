@@ -8,6 +8,7 @@
 
 ## 使用入口
 
+- [iOS 免费双耳检测原型与真机验证说明](ios/README.md)（只读，无刷写功能）
 - [完整刷写指南](docs/刷写指南.md)
 - [已知问题与验证边界](docs/known-issues.md)
 - [精确固件配置](profile.json)

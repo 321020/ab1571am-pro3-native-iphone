@@ -27,6 +27,12 @@ jobs:
           mkdir -p results
           git rev-parse HEAD | tee results/commit.txt
           bash ios/scripts/build-mac.sh 2>&1 | tee results/validation.log
+      - name: Launch on iPhone simulator and inspect the free example report
+        shell: bash
+        run: |
+          set -eo pipefail
+          export EARBUD_RESULTS="$PWD/results"
+          bash ios/scripts/test-simulator.sh 2>&1 | tee results/ui.log
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
