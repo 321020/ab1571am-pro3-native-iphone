@@ -27,17 +27,53 @@ jobs:
           mkdir -p results
           git rev-parse HEAD | tee results/commit.txt
           bash ios/scripts/build-mac.sh 2>&1 | tee results/validation.log
-      - name: Launch on iPhone simulator and inspect the free example report
+      - name: Upload build evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-build
+          path: results/
+          retention-days: 14
+  simulator:
+    name: iPhone report UI
+    runs-on: macos-26
+    timeout-minutes: 16
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      EARBUD_IOS: "26.2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select iPhone simulator
+        timeout-minutes: 2
         shell: bash
         run: |
           set -eo pipefail
-          export EARBUD_RESULTS="$PWD/results"
-          bash ios/scripts/test-simulator.sh 2>&1 | tee results/ui.log
+          mkdir -p results
+          git rev-parse HEAD | tee results/commit.txt
+          xcodebuild -version | tee results/toolchain.txt
+          xcrun simctl list runtimes | tee -a results/toolchain.txt
+          echo "EARBUD_RESULTS=$PWD/results" >> "$GITHUB_ENV"
+          sim_id="$(bash ios/scripts/test-simulator.sh select)"
+          echo "EARBUD_SIMULATOR_ID=$sim_id" >> "$GITHUB_ENV"
+      - name: Build the UI test bundle
+        timeout-minutes: 5
+        run: bash ios/scripts/test-simulator.sh build 2>&1 | tee results/build-ui.log
+        shell: bash
+      - name: Boot iPhone
+        timeout-minutes: 4
+        run: bash ios/scripts/test-simulator.sh boot 2>&1 | tee results/boot.log
+        shell: bash
+      - name: Test example report and capture screenshot
+        timeout-minutes: 5
+        run: bash ios/scripts/test-simulator.sh test 2>&1 | tee results/ui.log
+        shell: bash
       - name: Upload validation evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-validation
+          name: ios-simulator
           path: results/
           if-no-files-found: warn
           retention-days: 14
