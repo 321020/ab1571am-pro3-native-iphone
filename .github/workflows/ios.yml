@@ -1,0 +1,37 @@
+name: iOS read-only verification
+
+on:
+  push:
+    branches: [main, ios/readonly-probe]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Swift tests and unsigned Xcode builds
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run core tests and build for iOS Simulator and iPhone
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p results
+          git rev-parse HEAD | tee results/commit.txt
+          bash ios/scripts/build-mac.sh 2>&1 | tee results/validation.log
+      - name: Upload validation evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-validation
+          path: results/
+          if-no-files-found: warn
+          retention-days: 14
