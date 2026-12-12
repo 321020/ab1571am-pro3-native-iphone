@@ -9,6 +9,7 @@
 ## 使用入口
 
 - [iOS 免费双耳检测原型与真机验证说明](ios/README.md)（只读，无刷写功能）
+- [TestFlight 内测准备、签名和上传](ios/TESTFLIGHT.md) · [手动运行工作流](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/actions/workflows/testflight.yml)
 - [完整刷写指南](docs/刷写指南.md)
 - [已知问题与验证边界](docs/known-issues.md)
 - [精确固件配置](profile.json)

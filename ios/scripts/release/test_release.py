@@ -36,6 +36,17 @@ class GuardTests(unittest.TestCase):
         self.assertEqual(options["destination"], "export")
         self.assertEqual(options["provisioningProfiles"], {ID: UUID})
 
+    def test_apple_signing_flags_are_scoped_to_the_app_target(self):
+        args = tf.build_arguments(IDS, (TEAM, UUID, "B" * 40))
+        self.assertIn("EARBUD_SIGN_STYLE=Manual", args)
+        self.assertIn("EARBUD_PROFILE=" + UUID, args)
+        self.assertNotIn("CODE_SIGNING_ALLOWED=NO", args)
+        self.assertNotIn("-allowProvisioningUpdates", args)
+        self.assertFalse(any(str(x).startswith("PROVISIONING_PROFILE_SPECIFIER=") for x in args))
+        unsigned = tf.build_arguments(IDS)
+        self.assertIn("CODE_SIGNING_ALLOWED=NO", unsigned)
+        self.assertNotIn("EARBUD_SIGN_STYLE=Manual", unsigned)
+
     def test_signing_requires_owner_main_and_manual(self):
         env = dict(TF_MODE="upload", GITHUB_REF="refs/heads/main", GITHUB_ACTIONS="true",
                    TF_RUNNER="github-hosted", GITHUB_EVENT_NAME="workflow_dispatch",

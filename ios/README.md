@@ -4,6 +4,8 @@
 
 ## 快速验证
 
+通过 GitHub 在云端签名和上传内部测试版时，请先看 [TestFlight 操作说明](TESTFLIGHT.md)。默认 Release 标识符为 `xyz.helious.earbudlab`，可通过仓库变量配置。上传流程仅手动触发。
+
 在 macOS 的 Xcode 中打开 `EarbudLab.xcodeproj`，选择 `EarbudLab` 方案。
 
 - 在模拟器中点「查看示例报告」，再点「查看报告内容」。示例在页面和分享文本中都标明为演示数据。
@@ -36,4 +38,4 @@ bash scripts/test-simulator.sh
 
 第一条命令运行核心测试，并免签构建模拟器 Debug 和 iPhone Release。第二条命令在 Xcode 26 的 iPhone 模拟器运行界面测试，使用模拟器本地签名，无需开发者证书。可用环境变量 `EARBUD_SIMULATOR_ID` 指定模拟器。
 
-GitHub Actions 在 macOS 上执行以上两条命令，保存日志和测试结果。模拟器只覆盖示例报告流程，无法证明真机蓝牙可用。工作流不包含上传或分发操作。
+常规 iOS 验证工作流在 macOS 上执行以上两条命令，保存日志和测试结果。模拟器只覆盖示例报告流程，无法证明真机蓝牙可用。只有单独的 TestFlight 工作流在选择 `upload` 并通过签名和验证后才会投递构建。

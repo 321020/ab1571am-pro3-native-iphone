@@ -38,10 +38,11 @@ def note(line):
 def run(*args, label=None, timeout=180, cwd=ROOT, public=False):
     # Never print commands, credentials, signing tool output or Apple API payloads.
     r = subprocess.run([str(x) for x in args], cwd=cwd, stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, timeout=timeout)
+                       stderr=subprocess.PIPE if "-showBuildSettings" in args else subprocess.STDOUT,
+                       timeout=timeout)
     if r.returncode:
         if public:
-            print(r.stdout.decode(errors="replace")[-4500:])
+            print((r.stdout + (r.stderr or b"")).decode(errors="replace")[-4500:])
         raise ReleaseError((label or str(args[0])) + " failed (exit " + str(r.returncode) + ").")
     return r.stdout
 
@@ -111,6 +112,36 @@ def tools():
     note(f"Toolchain checked: {xcode}, iOS SDK {sdk}. Internal-only export and altool API-key options found.")
 
 
+def build_arguments(ids, signing=None):
+    bundle, _, number = ids
+    args = ["xcodebuild", "-project", PROJECT, "-scheme", SCHEME, "-configuration", "Release",
+            "-destination", "generic/platform=iOS", "-skipPackageUpdates",
+            "EARBUD_BUNDLE_ID=" + bundle, "CURRENT_PROJECT_VERSION=" + number, "ONLY_ACTIVE_ARCH=NO"]
+    if signing:
+        team, profile, identity = signing
+        args.extend(["EARBUD_TEAM=" + team, "EARBUD_PROFILE=" + profile, "EARBUD_IDENTITY=" + identity,
+                     "EARBUD_SIGN_STYLE=Manual", "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO"])
+    else:
+        args.extend(["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO"])
+    return args
+
+
+def verify_signing_settings(tmp, ids):
+    # Use fake identifiers only. -showBuildSettings never signs or contacts Apple.
+    mock = ("Z123456789", "12345678-1234-1234-1234-123456789ABC", "B" * 40)
+    raw = run(*build_arguments(ids, mock), "-derivedDataPath", tmp / "DerivedData",
+              "-showBuildSettings", "-json", label="Resolve manual signing settings", public=True)
+    rows = json.loads(raw)
+    apps = [r["buildSettings"] for r in rows if r["target"] == SCHEME]
+    require(len(apps) == 1, "Expected one iOS app in Xcode build settings.")
+    expected = {"CODE_SIGN_STYLE": "Manual", "DEVELOPMENT_TEAM": mock[0],
+                "PROVISIONING_PROFILE_SPECIFIER": mock[1], "CODE_SIGN_IDENTITY": mock[2],
+                "PRODUCT_BUNDLE_IDENTIFIER": ids[0], "CURRENT_PROJECT_VERSION": ids[2]}
+    for name, value in expected.items():
+        require(apps[0].get(name) == value, "Release settings did not resolve " + name)
+    note("Xcode resolved the Release signing settings with placeholders. No private key used.")
+
+
 def verify_payload(info, ids):
     bundle, version, number = ids
     require(info.get("CFBundleIdentifier") == bundle and info.get("CFBundleVersion") == number
@@ -133,16 +164,8 @@ def inspect_files(paths):
 def archive(tmp, ids, signing=None):
     bundle, version, number = ids
     target = tmp / "EarbudLab.xcarchive"
-    args = ["xcodebuild", "-project", PROJECT, "-scheme", SCHEME, "-configuration", "Release",
-            "-destination", "generic/platform=iOS", "-archivePath", target,
-            "-derivedDataPath", tmp / "DerivedData", "-skipPackageUpdates",
-            "EARBUD_BUNDLE_ID=" + bundle, "CURRENT_PROJECT_VERSION=" + number, "ONLY_ACTIVE_ARCH=NO"]
-    if signing:
-        team, profile, identity = signing
-        args.extend(["EARBUD_TEAM=" + team, "EARBUD_PROFILE=" + profile, "EARBUD_IDENTITY=" + identity,
-                     "EARBUD_SIGN_STYLE=Manual", "CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO"])
-    else:
-        args.extend(["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO"])
+    args = build_arguments(ids, signing)
+    args.extend(["-archivePath", target, "-derivedDataPath", tmp / "DerivedData"])
     run(*args, "archive", timeout=780, label="Release archive", public=not signing)
     app = target / "Products" / "Applications" / "EarbudLab.app"
     require(app.is_dir() and (app / SCHEME).is_file(), "No installable app target in archive.")
@@ -289,6 +312,7 @@ def main():
         return
     if command == "check":
         with tempfile.TemporaryDirectory(prefix="earbud-check-") as folder:
+            verify_signing_settings(Path(folder), ids)
             archive(Path(folder), ids)
         note("Credential-free check only. No Apple account was accessed and no upload was requested.")
         return
