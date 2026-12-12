@@ -1,0 +1,111 @@
+name: EarbudLab TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "check 免签归档 | validate 签名并校验 | upload 仅上传内测 | status 只查处理状态"
+        required: true
+        type: choice
+        default: check
+        options:
+          - check
+          - validate
+          - upload
+          - status
+      build_number:
+        description: "留空使用本次运行编号。status 必须填要检查的构建号。"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: earbud-testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID || 'xyz.helious.earbudlab' }}
+  TF_BUILD: ${{ inputs.build_number || github.run_number }}
+  TF_MODE: ${{ inputs.mode }}
+  PYTHONDONTWRITEBYTECODE: '1'
+
+jobs:
+  check:
+    name: Check iPhone archive and TestFlight tools
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify source, tools, packaging and release guards
+        run: |
+          set -euo pipefail
+          if [[ "$TF_MODE" != check && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Signed actions are restricted to main.' >&2
+            exit 1
+          fi
+          cd ios
+          python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+          python3 scripts/release/testflight.py tools
+      - name: Run Swift tests and create an unsigned iPhone archive
+        if: inputs.mode != 'status'
+        run: |
+          set -euo pipefail
+          cd ios
+          bash scripts/check.sh
+          python3 scripts/release/testflight.py check
+      - name: Save non-sensitive build evidence
+        if: success() && inputs.mode != 'status'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testflight-preflight-${{ github.run_number }}
+          path: ios/.build/testflight-check.json
+          if-no-files-found: error
+          retention-days: 14
+
+  deliver:
+    name: Sign, validate and optionally upload
+    if: github.ref == 'refs/heads/main' && (inputs.mode == 'validate' || inputs.mode == 'upload')
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check manual signing, export internal-only IPA and validate
+        env:
+          TF_RUNNER: ${{ runner.environment }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          IOS_DISTRIBUTION_P12_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+        working-directory: ios
+        run: python3 scripts/release/testflight.py deliver
+
+  status:
+    name: Check an existing TestFlight build
+    if: github.ref == 'refs/heads/main' && inputs.mode == 'status'
+    needs: check
+    runs-on: macos-26
+    timeout-minutes: 5
+    environment: testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read App Store Connect without uploading
+        env:
+          TF_RUNNER: ${{ runner.environment }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8_BASE64: ${{ secrets.ASC_KEY_P8_BASE64 }}
+          TF_LOOKUP: ${{ inputs.build_number }}
+        working-directory: ios
+        run: python3 scripts/release/testflight.py status

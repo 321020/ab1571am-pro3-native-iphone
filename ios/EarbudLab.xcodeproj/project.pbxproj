@@ -254,14 +254,19 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_STYLE = Automatic;
+				EARBUD_SIGN_STYLE = Automatic;
+				EARBUD_IDENTITY = "Apple Development";
+				EARBUD_BUNDLE_ID = xyz.helious.earbudlab;
+				CODE_SIGN_STYLE = "$(EARBUD_SIGN_STYLE)";
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "$(EARBUD_IDENTITY)";
+				PROVISIONING_PROFILE_SPECIFIER = "$(EARBUD_PROFILE)";
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = "$(EARBUD_TEAM)";
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
 				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.EarbudLab;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EARBUD_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
