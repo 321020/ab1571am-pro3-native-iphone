@@ -1,0 +1,150 @@
+import Foundation
+
+public typealias OperationProgress = @MainActor (_ message: String, _ fraction: Double) -> Void
+
+struct PairProfile: Equatable {
+    let sdk: String
+    let build: String
+    let peer: [UInt8]
+}
+
+struct LiveState {
+    let channel: UInt8
+    let levels: [Int]
+    let version: String
+    let states: [Int]
+}
+
+extension Wire {
+    func textField(_ input: ArraySlice<UInt8>) throws -> String {
+        guard let zero=input.firstIndex(of:0), zero != input.startIndex,
+              input[zero...].allSatisfy({$0==0}), input[..<zero].allSatisfy({ (32...126).contains($0) })
+        else { throw WorkflowError("无法识别耳机构建信息。") }
+        return String(decoding:input[..<zero],as:UTF8.self)
+    }
+
+    func model(_ peer:[UInt8]?) async throws -> (String,String) {
+        let sdk=try await read(0x301,peer)
+        let build=try await read(0x1e08,peer)
+        try require((3...49).contains(sdk.count) && Int(sdk[0])==sdk.count-1 &&
+                    build.count==113 && build[0]==0,"双耳平台信息异常。")
+        let name=try textField(sdk[1...])
+        let board=try textField(build[1..<17])
+        let copy=try textField(build[17..<65])
+        try require(board=="ab157x_evk" && name==copy && name.hasPrefix("IoT_SDK_for_BT_Audio_"),
+                    "不支持此耳机平台。")
+        let code=try await read(0x0a00,peer,key:0xfb02)
+        try require(code == [5,0]+Array("A3065".utf8),"耳机型号不匹配，仅支持本项目验证过的第三方 Pro 3。")
+        var header=Data(count:768)
+        try await pages(0..<768,peer:peer) { pos,bytes in
+            header.replaceSubrange(pos..<(pos+256),with:bytes)
+        }
+        try Flash.validateLayout(header)
+        return (name,try textField(build[65...]))
+    }
+
+    func profile() async throws -> PairProfile {
+        let local=try await model(nil)
+        let routes=try await read(0xd00)
+        try require(routes.count%2==0,"双耳路由异常。")
+        let choices=stride(from:0,to:routes.count,by:2).filter { routes[$0]==5 }
+        guard choices.count==1, let index=choices.first else { throw WorkflowError("请取出双耳，等待互联后重试。") }
+        let route:[UInt8]=[5,routes[index+1]]
+        let other=try await model(route)
+        try require(local==other,"两耳的构建信息不一致，请停止操作。")
+        return PairProfile(sdk:local.0,build:local.1,peer:route)
+    }
+
+    func charge(session:Bool=false) async throws -> [Int] {
+        var levels=[Int]()
+        for role:UInt8 in [0,1] {
+            let r=try await control(0xcd6,[role],session:session)
+            try require(r.count==2 && r[0]==role && r[1]<=100,"无法确认双耳电量。")
+            levels.append(Int(r[1]))
+        }
+        return levels
+    }
+
+    func states(session:Bool=false) async throws -> [Int] {
+        let r=try await control(0x1c12,session:session)
+        try require(r.count==4,"双耳升级状态缺失。")
+        return [r.le(0),r.le(2)]
+    }
+
+    func liveState() async throws -> LiveState {
+        let c=try await control(0xcd4,ack:true)
+        try require(c.count==1 && c[0]<=1,"连接声道未知。")
+        let levels=try await charge()
+        var versions=[String]()
+        for role:UInt8 in [0,1] {
+            let v=try await control(0x1c07,[role])
+            try require((3...66).contains(v.count) && v[0]==role && Int(v[1])==v.count-2 &&
+                         v.dropFirst(2).allSatisfy { (32...126).contains($0) },"无法读取固件版本。")
+            versions.append(String(decoding:v.dropFirst(2),as:UTF8.self))
+        }
+        try require(versions[0]==versions[1] && !versions[0].trimmingCharacters(in:.whitespaces).isEmpty,
+                    "双耳固件版本不一致。")
+        let s=try await states()
+        let p=try await control(0x1c14,[0])
+        try require(p.count==19 && p[0]==0,"双耳升级分区不匹配。")
+        for i in [1,10] {
+            try require(p[i]==0 && p.le(i+1,4)==Flash.storage.lowerBound &&
+                        (0x241000...0x33f000).contains(p.le(i+5,4)),"升级分区大小或位置不符。")
+        }
+        return LiveState(channel:c[0],levels:levels,version:versions[0],states:s)
+    }
+
+    func region(_ role:UInt8, _ range:Range<Int>, session:Bool=false, proof:Bool=false) async throws -> String {
+        try require(role<=1 && range.lowerBound>=0 && range.upperBound<=Flash.size && !range.isEmpty &&
+                    range.lowerBound%4096==0 && range.count%4096==0,"无效的分区范围。")
+        let args:[UInt8]=[0,role]+little(range.lowerBound)+little(range.count)
+        let b=try await control(0x431,args,session:session,proof:proof)
+        try require(b.count==42 && b.starts(with:args),"设备返回的校验范围或连接耳错误。")
+        let hash=b.suffix(32)
+        try require(!hash.allSatisfy { $0==0 } && !hash.allSatisfy { $0==255 },"设备返回了无效的校验值。")
+        return hexString(hash)
+    }
+
+    func inspect(_ progress:OperationProgress = {_,_ in}) async throws -> Inspection {
+        progress("检查双耳型号与分区",0.05)
+        let p=try await profile()
+        progress("读取两耳版本和电量",0.24)
+        let state=try await liveState()
+        progress("核对双耳主控",0.42)
+        let hash=try await region(0,Flash.mcu)
+        let peerHash=try await region(1,Flash.mcu)
+        try require(hash==peerHash,"双耳主控校验值不一致，已停止。")
+        var boot=true,dsp=true
+        for role:UInt8 in [0,1] {
+            progress("检查启动程序和音频程序",role==0 ? 0.65 : 0.83)
+            if try await region(role,Flash.boot) != Flash.bootHash { boot=false }
+            if try await region(role,Flash.dsp) != Flash.dspHash { dsp=false }
+        }
+        return Inspection(sdk:p.sdk,build:p.build,version:state.version,levels:state.levels,states:state.states,
+                          hash:hash,bootMatches:boot,dspMatches:dsp,channel:state.channel,peer:p.peer)
+    }
+
+    func binding(_ route:[UInt8]) async throws -> [String] {
+        var proofs=[String]()
+        for peer in [nil,Optional(route)] {
+            var values=[[UInt8]]()
+            for key in [0xf33e,0xf33f] {
+                let v=try await read(0xa00,peer,key:key)
+                try require(v.count==18 && v.le(0)==16,"双耳未返回完整的识别记录。")
+                values.append(Array(v.dropFirst(2)))
+            }
+            proofs.append(try Settings.bindingHash(values[0],values[1]))
+        }
+        try require(proofs[0] != proofs[1],"无法区分这两只耳机。")
+        return proofs.sorted()
+    }
+
+    func continuity(_ inspection:Inspection, samples:[Data]?=nil) async throws -> [Data] {
+        let p=try await profile()
+        try require(p.sdk==inspection.sdk && p.build==inspection.build && p.peer==inspection.peer,
+                    "耳机或连接角色发生变化。")
+        let pair=[try await sample(nil),try await sample(p.peer)]
+        try require(pair[0] != pair[1] && (samples==nil || samples==pair),"两耳数据与初始连接不符。")
+        return pair
+    }
+}

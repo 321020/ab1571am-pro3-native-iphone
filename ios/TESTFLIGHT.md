@@ -1,13 +1,13 @@
 # EarbudLab 内部 TestFlight
 
-本工程提供免费的 iPhone 双耳只读检测。先用真机确认 iOS 是否能访问耳机的诊断服务，再决定后续功能。App 没有刷写、支付或登录功能。签名和分发由 GitHub 托管的 macOS 运行器完成，Windows 也可以发起。
+本工程提供免费的 iPhone 双耳预检、备份、成品包写入与重启复核。没有登录和支付。iPhone 端尚需实机验证蓝牙分段和换耳，网页实测不能代替手机验证。签名和分发由 GitHub 托管的 macOS 运行器完成，Windows 也可以发起。
 
 [运行 TestFlight 工作流](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/actions/workflows/testflight.yml) · [配置 testflight 环境](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/settings/environments) · [App Store Connect](https://appstoreconnect.apple.com/apps)
 
 ## 准备一次
 
 1. 在 [Apple Developer](https://developer.apple.com/account/) 确认团队会员已生效，由账户持有人处理必要协议。注册显式 App ID，默认使用 `xyz.helious.earbudlab`。如已注册其他 ID，在 GitHub 仓库的 Actions **Variables** 设置 `IOS_BUNDLE_ID`。该变量是仓库级的，免签检查也要用到。
-2. 在 App Store Connect 新建 iOS App，使用同一个 Bundle ID。可自行选择可用的应用名和 SKU，例如 `EarbudLab-Pro3-iOS`。现有项目版本为 `0.1.0`。新建记录不等于提交正式审核。
+2. 在 App Store Connect 新建 iOS App，使用同一个 Bundle ID。可自行选择可用的应用名和 SKU，例如 `EarbudLab-Pro3-iOS`。现有项目版本为 `0.2.0`。新建记录不等于提交正式审核。
 3. 准备 Apple Distribution 证书和对应私钥，导出带密码的 `.p12`。仅有从 Apple 下载的 `.cer` 不足以签名。创建同一团队、同一 App ID、同一张证书的 **App Store Connect** 分发描述文件，下载 `.mobileprovision`。不使用开发或 Ad Hoc 描述文件。
 4. 在“用户和访问”中打开“集成”，申请 API 访问并创建 App Store Connect **团队密钥**。保管好只可下载一次的 `AuthKey_XXXXXXXXXX.p8`，同时记录 Key ID 和 Issuer ID。使用团队授权的最低可用角色，例如能读取 App 和构建、上传构建的 Developer。团队密钥作用于团队中的所有 App，应妥善保管。勿使用个人密钥、Apple 登录密码、推送服务密钥或短信验证码。
 5. 签名文件放在仓库之外。六个值只放在 GitHub 对应仓库的 `testflight` 环境，分支规则仅允许 `main`。不要发送到聊天、写入工作流、放进 Git 或上传为构建附件。

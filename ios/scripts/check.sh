@@ -13,7 +13,7 @@ swift test --package-path Core --scratch-path "${EARBUD_SCRATCH:-$HOME/.cache/ea
 swiftc -frontend -parse -target arm64-apple-ios16.0-simulator -D DEBUG App/*.swift
 swiftc -frontend -parse -target arm64-apple-ios16.0 App/*.swift
 if command -v plutil >/dev/null; then
-    plutil -lint -- Config/Info.plist EarbudLab.xcodeproj/project.pbxproj
+    plutil -lint -- Config/Info.plist Config/PrivacyInfo.xcprivacy EarbudLab.xcodeproj/project.pbxproj
 fi
 bash -n scripts/build-mac.sh
 if grep -riEn 'StoreKit|ReportAccess|\.purchase\(|Store\.swift' App Config Core/Sources EarbudLab.xcodeproj; then

@@ -12,6 +12,10 @@
 		AC0000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000004 /* ContentView.swift */; };
 		AC0000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000005 /* Assets.xcassets */; };
 		AC0000000000000000000006 /* EarbudCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000002 /* EarbudCore */; };
+		BC0000000000000000000001 /* FirmwareModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000001 /* FirmwareModel.swift */; };
+		BC0000000000000000000002 /* GuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000002 /* GuideView.swift */; };
+		BC0000000000000000000003 /* LocalFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000003 /* LocalFiles.swift */; };
+		BC0000000000000000000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000004 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +37,10 @@
 		AB0000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AB0000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB0000000000000000000008 /* EarbudLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EarbudLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		BD0000000000000000000001 /* FirmwareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareModel.swift; sourceTree = "<group>"; };
+		BD0000000000000000000002 /* GuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideView.swift; sourceTree = "<group>"; };
+		BD0000000000000000000003 /* LocalFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFiles.swift; sourceTree = "<group>"; };
+		BD0000000000000000000004 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -68,6 +76,9 @@
 				AB0000000000000000000001 /* EarbudLabApp.swift */,
 				AB0000000000000000000002 /* BluetoothProbe.swift */,
 				AB0000000000000000000004 /* ContentView.swift */,
+				BD0000000000000000000003 /* LocalFiles.swift */,
+				BD0000000000000000000002 /* GuideView.swift */,
+				BD0000000000000000000001 /* FirmwareModel.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -77,6 +88,7 @@
 			children = (
 				AB0000000000000000000005 /* Assets.xcassets */,
 				AB0000000000000000000006 /* Info.plist */,
+				BD0000000000000000000004 /* PrivacyInfo.xcprivacy */,
 			);
 			path = Config;
 			sourceTree = "<group>";
@@ -153,7 +165,7 @@
 		AD0000000000000000000003 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
-			files = (AC0000000000000000000005 /* Assets.xcassets in Resources */,);
+			files = (AC0000000000000000000005 /* Assets.xcassets in Resources */, BC0000000000000000000004 /* PrivacyInfo.xcprivacy in Resources */,);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -167,6 +179,9 @@
 				AC0000000000000000000001 /* EarbudLabApp.swift in Sources */,
 				AC0000000000000000000002 /* BluetoothProbe.swift in Sources */,
 				AC0000000000000000000004 /* ContentView.swift in Sources */,
+				BC0000000000000000000003 /* LocalFiles.swift in Sources */,
+				BC0000000000000000000002 /* GuideView.swift in Sources */,
+				BC0000000000000000000001 /* FirmwareModel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -182,7 +197,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.EarbudLabUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.helious.earbudlab.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = EarbudLab;
@@ -194,7 +209,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.EarbudLabUITests;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.helious.earbudlab.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = EarbudLab;
@@ -241,8 +256,8 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
-				MARKETING_VERSION = 0.1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.EarbudLab;
+				MARKETING_VERSION = 0.2.0;
+				PRODUCT_BUNDLE_IDENTIFIER = xyz.helious.earbudlab;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -265,7 +280,7 @@
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Config/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks",);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "$(EARBUD_BUNDLE_ID)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

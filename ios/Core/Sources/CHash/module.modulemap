@@ -1,0 +1,5 @@
+module CHash [system] {
+    header "shim.h"
+    link "crypto"
+    export *
+}

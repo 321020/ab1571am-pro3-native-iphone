@@ -1,4 +1,4 @@
-name: iOS read-only verification
+name: iOS firmware assistant verification
 
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
           path: results/
           retention-days: 14
   simulator:
-    name: iPhone report UI
+    name: iPhone firmware assistant UI
     runs-on: macos-26
     timeout-minutes: 16
     env:
@@ -65,7 +65,7 @@ jobs:
         timeout-minutes: 4
         run: bash ios/scripts/test-simulator.sh boot 2>&1 | tee results/boot.log
         shell: bash
-      - name: Test example report and capture screenshot
+      - name: Test firmware choices, guide and local report
         timeout-minutes: 5
         run: bash ios/scripts/test-simulator.sh test 2>&1 | tee results/ui.log
         shell: bash

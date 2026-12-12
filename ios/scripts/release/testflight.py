@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a read-only iOS app. Delivery requires an explicit, protected main-branch dispatch."""
+"""Build the iOS firmware assistant. Delivery requires an explicit, protected main-branch dispatch."""
 import base64
 import binascii
 import contextlib

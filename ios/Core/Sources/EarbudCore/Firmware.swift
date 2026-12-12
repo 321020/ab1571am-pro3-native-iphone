@@ -1,0 +1,200 @@
+import Foundation
+#if canImport(CryptoKit)
+import CryptoKit
+#elseif os(Linux)
+import CHash
+#endif
+
+struct WorkflowError: LocalizedError {
+    let message: String
+    init(_ message: String) { self.message = message }
+    var errorDescription: String? { message }
+}
+
+func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
+    if !condition() { throw WorkflowError(message) }
+}
+
+func hexString(_ bytes: some Sequence<UInt8>) -> String {
+    bytes.map { String(format: "%02x", $0) }.joined()
+}
+
+func digest(_ data: Data) -> String {
+    #if canImport(CryptoKit)
+    return hexString(SHA256.hash(data: data))
+    #else
+    var bytes = [UInt8](repeating: 0, count: 32)
+    _ = data.withUnsafeBytes { SHA256($0.bindMemory(to: UInt8.self).baseAddress, data.count, &bytes) }
+    return hexString(bytes)
+    #endif
+}
+
+func little(_ n: Int, _ count: Int = 4) -> [UInt8] {
+    (0..<count).map { UInt8(truncatingIfNeeded: n >> ($0 * 8)) }
+}
+
+extension Collection where Element == UInt8, Index == Int {
+    // Callers validate the complete envelope first. Data slices can have a nonzero startIndex.
+    func le(_ offset: Int, _ count: Int = 2) -> Int {
+        var n = 0
+        for i in 0..<count { n |= Int(self[startIndex + offset + i]) << (8*i) }
+        return n
+    }
+}
+
+enum Flash {
+    static let size = 0x800000
+    static let base = 0x08000000
+    static let mcu = 0x1ca000..<0x408000
+    static let boot = 0x3000..<0x13000
+    static let dsp = 0x14000..<0x1ca000
+    static let storage = 0x4b1000..<0x6f0000
+    static let sample = 0x7f8300
+    static let sdk = "IoT_SDK_for_BT_Audio_V3.10.0.c43sp_YFY_1"
+    static let build = "2026/10/12 15:44:12 GMT +08:00"
+    static let version = "V310.1.865.11"
+    static let bootHash = "d317425d5cd7a0525fd80c719fb3caef9474b8bd50d93c19794cabba7275de28"
+    static let dspHash = "5f4f3e3da51cfd62163b7f1234fccc8123a3b89bd520ed7cf254ba3df022e469"
+    static let layout = [
+        (0x1000,0x1000,8), (0x2000,0x1000,1), (0x3000,0x10000,3),
+        (0x1ca000,0x23e000,4), (0x14000,0x1b6000,6), (0x4b1000,0x33f000,7),
+        (0x7f0000,0x10000,15), (0x408000,0x20000,9), (0x46f000,0x42000,10),
+        (0x428000,0x47000,16), (0x13000,0x1000,68)
+    ]
+
+    static func validateLayout(_ data: Data) throws {
+        try require(data.count >= 0x218, "分区表不完整。")
+        for (i, part) in layout.enumerated() {
+            let r = i * 48
+            try require(data.le(r+12,4) == base + part.0 && data.le(r+20,4) == part.1 &&
+                        data.le(r+48,1) == part.2, "分区布局不匹配。")
+        }
+        try require(data.dropFirst(0x210).prefix(8).elementsEqual("DUMMYEND".utf8), "分区表结束标记无效。")
+    }
+}
+
+public enum Firmware: String, CaseIterable, Identifiable, Codable, Sendable {
+    case native, original
+    public var id: String { rawValue }
+    public var title: String { self == .native ? "iPhone 原生控制版" : "原版固件" }
+    public var fileName: String {
+        self == .native ? "pro3-apple-native.fota.bin" : "pro3-original-rollback.fota.bin"
+    }
+    public var url: URL { URL(string: "https://www.helious.xyz/pro3/packages/" + fileName)! }
+    public var packageHash: String {
+        self == .native ? "5a9360a8abdda8231852985c5959d72b031e49bed0cdc84fa4b080e4b39796dc" :
+                          "eb27b920ee9bd52a9b3fa9a3f8ac024e34d4e035d5228eb0d2f7e3020e23df46"
+    }
+    public var runningHash: String { self == .native ? ProbeResult.patchedHash : ProbeResult.originalHash }
+    public static let fileSize = 2_355_200
+    public static func matching(_ hash: String) -> Firmware? { allCases.first { $0.runningHash == hash } }
+
+    public func verify(_ bytes: Data) throws {
+        try require(bytes.count == Self.fileSize && digest(bytes) == packageHash &&
+                    digest(bytes.dropFirst(4096)) == runningHash, "成品包的长度或校验值不匹配，未写入。")
+    }
+}
+
+public struct Inspection: Sendable, Equatable {
+    public let sdk: String
+    public let build: String
+    public let version: String
+    public let levels: [Int]
+    public let states: [Int]
+    public let hash: String
+    public let bootMatches: Bool
+    public let dspMatches: Bool
+    let channel: UInt8
+    let peer: [UInt8]
+
+    public var current: Firmware? { Firmware.matching(hash) }
+    public var known: Bool {
+        sdk == Flash.sdk && build == Flash.build && version == Flash.version && current != nil
+    }
+    public var hardwareMatches: Bool { bootMatches && dspMatches }
+    public var fast: Bool { known && hardwareMatches && backupIssue == nil }
+    public var backupIssue: String? {
+        guard states.count == 2, states[0] == states[1], [0xffff,0x0101].contains(states[0]) else {
+            return "两耳状态不一致或安装尚未完成。请先复核，切勿重复提交。"
+        }
+        guard levels.count == 2, levels.allSatisfy({ (60...100).contains($0) }) else {
+            return "两耳电量均需达到 60%，请先充电。"
+        }
+        return nil
+    }
+    public var installationIssue: String? {
+        if let issue = backupIssue { return issue }
+        return hardwareMatches ? nil : "启动程序或音频程序不同，仅支持备份。"
+    }
+    public func eligible(for target: Firmware?) throws {
+        if let issue = backupIssue { throw WorkflowError(issue) }
+        if let target {
+            if let issue = installationIssue { throw WorkflowError(issue) }
+            try require(hash != target.runningHash, "双耳已经在运行所选固件，无需重复安装。")
+        }
+    }
+    func sameAs(_ other: Inspection) -> Bool {
+        sdk == other.sdk && build == other.build && version == other.version && states == other.states &&
+        hash == other.hash && channel == other.channel && peer == other.peer &&
+        bootMatches == other.bootMatches && dspMatches == other.dspMatches
+    }
+    public var report: Report {
+        Report(checked: ProbeResult(levels: levels, version: version, states: states, hashes: [hash,hash]), build: build)
+    }
+}
+
+struct Settings {
+    let binding: String?
+    let compatible: Bool
+
+    static func bindingHash(_ a: [UInt8], _ b: [UInt8]) throws -> String {
+        try require([a,b].allSatisfy { $0.count == 16 && !$0.allSatisfy { $0 == 0 } &&
+            !$0.allSatisfy { $0 == 255 } }, "双耳识别记录无效。")
+        return digest(Data(a+b))
+    }
+
+    init(_ image: Data) throws {
+        try require(image.count == Flash.size, "需要每耳完整的 8 MiB 备份。")
+        let data = Array(image.suffix(65536))
+        var seen = Set<String>(), keys = [String:[UInt8]]()
+        for sector in stride(from: 0, to: data.count, by: 4096) {
+            try require(data[sector..<(sector+4)].elementsEqual("NVDM".utf8) && data[sector+10] == 1, "配置区格式不匹配。")
+            guard data[sector+8] == 0xe0 else { continue }
+            var i = sector+12
+            while i+20 <= sector+4096 && [0xf8,0xfc,0xfe].contains(data[i]) {
+                let groupCount = Int(data[i+6]), keyCount = Int(data[i+7])
+                let first = i+20, second = first+groupCount, value = second+keyCount
+                let end = value+data.le(i+8)
+                try require(data[i+1] == UInt8(sector/4096) && data.le(i+4) == i-sector-12 &&
+                            (1...64).contains(groupCount) && (1...64).contains(keyCount) &&
+                            end+2 <= sector+4096, "配置记录越界。")
+                var lo=0, hi=0
+                for field in [(i+1)..<first,first..<value,value..<end] {
+                    for j in field {
+                        if (j-field.lowerBound)%2 == 0 { lo += Int(data[j]) } else { hi += Int(data[j]) }
+                    }
+                }
+                try require((lo&255) | ((hi&255)<<8) == data.le(end), "配置记录校验失败。")
+                if data[i] == 0xfc {
+                    func name(_ start: Int, _ stop: Int) throws -> String {
+                        let bytes = data[start..<(stop-1)]
+                        try require(data[stop-1] == 0 && bytes.allSatisfy { $0 > 0 && $0 < 128 }, "配置键无效。")
+                        return String(decoding: bytes, as: UTF8.self)
+                    }
+                    let group = try name(first,second), key = try name(second,value).uppercased()
+                    let unique = seen.insert(group+"\0"+key).inserted
+                    try require(unique, "存在重复的设备配置记录。")
+                    if ["FB02","FC04","FB03","FB00","F33E","F33F"].contains(key) {
+                        try require(keys[key] == nil, "设备配置记录不唯一。")
+                        keys[key] = Array(data[value..<end])
+                    }
+                }
+                i=end+2
+            }
+        }
+        try require(keys["FB02"] == Array("A3065".utf8), "备份的耳机型号不匹配。")
+        if let a=keys["F33E"], let b=keys["F33F"] { binding = try Self.bindingHash(a,b) }
+        else { binding=nil }
+        compatible = keys["FC04"] == [0] && keys["FB03"] == [1] && (keys["FB00"] == [0] || keys["FB00"] == [1])
+    }
+}

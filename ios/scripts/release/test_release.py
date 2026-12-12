@@ -15,7 +15,7 @@ import testflight as tf
 
 TEAM = "E123SAMPLE"
 ID = tf.DEFAULT_ID
-IDS = (ID, "0.1.0", "24")
+IDS = (ID, "0.2.0", "24")
 UUID = "00000000-1234-1234-1234-1234567890ab"
 VALID = {"expired": False, "processing": "VALID", "audience": "INTERNAL_ONLY",
          "internal": "READY_FOR_BETA_TESTING"}
@@ -119,7 +119,7 @@ class GuardTests(unittest.TestCase):
                       "relationships": {"buildBetaDetail": {"data": {"type": "buildBetaDetails", "id": "q"}}}}],
             "included": [{"type": "buildBetaDetails", "id": "q",
                           "attributes": {"internalBuildState": "READY_FOR_BETA_TESTING"}}]})
-        self.assertEqual(client.build("123", "0.1.0", "24"), VALID)
+        self.assertEqual(client.build("123", "0.2.0", "24"), VALID)
         self.assertEqual(client.get.call_args.args[1]["filter[preReleaseVersion.platform]"], "IOS")
 
     def test_no_repeat_after_ambiguous_delivery_or_validation_error(self):
@@ -153,7 +153,7 @@ class GuardTests(unittest.TestCase):
             client = Mock()
             client.build.return_value = bad
             with self.assertRaises(ReleaseError):
-                check_build(client, "1", "0.1.0", "24", Mock())
+                check_build(client, "1", "0.2.0", "24", Mock())
 
     @unittest.skipUnless(shutil.which("openssl"), "OpenSSL is included on the macOS runner")
     def test_ephemeral_es256_real_signature(self):

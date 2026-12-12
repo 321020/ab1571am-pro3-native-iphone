@@ -7,9 +7,11 @@ public struct Report: Equatable {
     public let states: [Int]
     public let version: String
     public let hashes: [String]
+    public let build: String
 
-    public init(checked p: ProbeResult) {
+    public init(checked p: ProbeResult, build: String = "2026/10/12 15:44:12 GMT +08:00") {
         isDemo = false
+        self.build = build
         levels = p.levels
         version = p.version
         states = p.states
@@ -19,6 +21,7 @@ public struct Report: Equatable {
     public static var sample: Report { Report() }
     private init() {
         isDemo = true
+        build = Flash.build
         levels = [88, 83]
         version = "V310.1.865.11"
         states = [0xffff, 0xffff]
@@ -52,7 +55,7 @@ public struct Report: Equatable {
         let status = states.map { String(format: "0x%04X", $0) }.joined(separator: " / ")
         return [
             isDemo ? "【演示数据】非实机检测结果" : "Pro 3 双耳只读检测报告",
-            "范围　AB1571AM · 2026/10/12 15:44:12 GMT +08:00",
+            "范围　AB157x · " + build,
             "版本　" + version + " · " + variant,
             "连接耳　电量 \(levels[0])%　主控 SHA-256　\(hashes[0])",
             "另一耳　电量 \(levels[1])%　主控 SHA-256　\(hashes[1])",
