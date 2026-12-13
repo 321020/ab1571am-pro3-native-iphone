@@ -18,10 +18,17 @@ final class FlowTests: XCTestCase {
                 deliver: { events.append($0) })
         }
         let first = flow(false)
+        XCTAssertTrue(first.selected)
+        XCTAssertTrue(first.needsConfirmation)
+        XCTAssertNil(first.runID)
         first.record(.connect)
+        first.record(.staging)
+        first.leave()
         XCTAssertNil(saved)
         XCTAssertTrue(events.isEmpty)
         first.allow(true)
+        XCTAssertFalse(first.needsConfirmation)
+        XCTAssertTrue(first.selected)
         let run = try XCTUnwrap(first.runID)
         first.record(.connect, target: .native)
         first.record(.backup)
@@ -55,16 +62,50 @@ final class FlowTests: XCTestCase {
         user.record(.choose, .ok, target: .original)
         XCTAssertNotEqual(user.runID, run)
         user.allow(false)
-        XCTAssertNil(saved)
+        XCTAssertNotNil(saved)
+        XCTAssertFalse(user.selected)
+        XCTAssertFalse(user.needsConfirmation)
         let count = events.count
         user.record(.connect)
+        now += 8 * 86400
+        let reopened = flow(true)
+        XCTAssertFalse(reopened.selected)
+        XCTAssertFalse(reopened.needsConfirmation)
+        reopened.record(.connect)
         XCTAssertEqual(events.count, count)
-        user.allow(true)
+        reopened.allow(true)
+        let fresh = reopened.runID
+        XCTAssertNotEqual(fresh, run)
         now += 7 * 86400
-        user.record(.connect)
-        XCTAssertEqual(events.count, count + 1)
-        XCTAssertNil(saved)
+        reopened.record(.connect)
+        XCTAssertEqual(events.count, count + 3)
+        XCTAssertNotEqual(reopened.runID, fresh)
+        XCTAssertNotNil(saved)
+        let previous = reopened.runID
+        now += 8 * 86400
+        let rotated = flow(false)
+        XCTAssertTrue(rotated.selected)
+        XCTAssertFalse(rotated.needsConfirmation)
+        XCTAssertNotEqual(rotated.runID, previous)
+        XCTAssertEqual(events.count, count + 4)
     }
+    @MainActor func testOptOutBeforeFirstReportSurvivesRelaunchAndFailsClosedOnCorruption() async {
+        var saved: Data?
+        func make() -> OperationFlow {
+            OperationFlow(
+                saved: saved, reviewing: false, store: { saved = $0 },
+                now: { 7 }, deliver: { _ in XCTFail("unexpected network request") })
+        }
+        make().allow(false)
+        XCTAssertFalse(make().selected)
+        XCTAssertFalse(make().needsConfirmation)
+        saved = Data("bad".utf8)
+        let damaged = make()
+        XCTAssertFalse(damaged.selected)
+        XCTAssertNil(damaged.runID)
+        damaged.record(.open)
+    }
+
     @MainActor func testNoTelemetryIfPreferenceCannotBeSaved() async {
         let flow = OperationFlow(
             saved: nil, reviewing: false, store: { _ in throw URLError(.cannotWriteToFile) },

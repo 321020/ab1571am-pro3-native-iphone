@@ -4,8 +4,8 @@ import Foundation
     import FoundationNetworking
 #endif
 
-/// Completely separate from pairing and the installation journal. This is only
-/// for users who opted in. No send is awaited by, or can authorize, radio work.
+/// A preselected switch is not permission to transmit. Only a confirmed
+/// preference can start a session. Radio work never waits for these requests.
 @MainActor public final class OperationFlow {
     public enum Step: String, Sendable {
         case open, choose, connect, inspect, hardware, ready, backup, archive, save, package, download,
@@ -35,6 +35,10 @@ import Foundation
         let step, target: String
         let v = 1
     }
+    // This marker has no user identifier and does not expire with a session.
+    private static let disabled = Data("off-v1".utf8)
+    public private(set) var needsConfirmation = true
+    public var selected: Bool { needsConfirmation || identity != nil }
     private var identity: Identity?
     private var current: Session?
     private var last: Step?
@@ -73,11 +77,19 @@ import Foundation
         self.now = now
         self.deliver = deliver
         guard let saved else { return }
+        needsConfirmation = false
+        if saved == Self.disabled { return }
         guard let pref = try? JSONDecoder().decode(Identity.self, from: saved),
-            pref.expires > now(), pref.expires <= now() + Self.lifetime,
+            pref.expires > 0, pref.expires <= now() + Self.lifetime,
             allowedText(pref.actor, "^[a-f0-9]{32}$") != "-"
         else {
-            try? store(nil)
+            allow(false)
+            return
+        }
+        // Existing approved installations retain their choice but never reuse
+        // an expired alias or tie the new alias to a prior pending flow.
+        if pref.expires <= now() {
+            allow(true)
             return
         }
         identity = pref
@@ -106,8 +118,9 @@ import Foundation
     public func allow(_ on: Bool) {
         identity = nil
         current = nil
+        needsConfirmation = false
         guard on else {
-            try? store(nil)
+            do { try store(Self.disabled) } catch { try? store(nil) }
             return
         }
         let pref = Identity(actor: Self.random(), expires: now() + Self.lifetime)
@@ -121,11 +134,11 @@ import Foundation
         _ step: Step, _ result: Outcome = .start, percent: Int = 0,
         target selected: Firmware? = nil, backupOnly: Bool = false, failure: SupportCase? = nil
     ) {
-        guard let identity else { return }
-        if identity.expires <= now() {
-            allow(false)
-            return
+        if let identity, identity.expires <= now() {
+            allow(true)
+            if step == .open { return }
         }
+        guard let identity else { return }
         let extra = step == .report || step == .attachment
         if finished && !extra {
             guard [.connect, .choose, .importing, .backup, .download].contains(step) else { return }

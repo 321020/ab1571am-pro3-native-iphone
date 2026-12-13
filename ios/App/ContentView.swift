@@ -48,8 +48,16 @@ struct ContentView: View {
                                         )
                                         .font(.subheadline.weight(.medium))
                                         .accessibilityIdentifier("flow-consent")
-                                        Text("可选。用随机编号记录平台、时间、目标固件、步骤、进度和结果，最多保留 7 天。关闭即停止发送。另行提交排障包时会关联本次流程。")
+                                        Text("用随机编号记录平台、时间、所选固件、步骤、进度和结果，最多保留 7 天。提交排障包时会关联本次流程。关闭不影响刷写。")
                                             .font(.caption).foregroundStyle(.secondary)
+                                        if model.confirmStatistics {
+                                            Text("首次确认前不发送，可直接继续使用。")
+                                                .font(.caption).foregroundStyle(.secondary)
+                                            Button("同意并发送操作统计") { model.shareFlow(true) }
+                                                .font(.subheadline.weight(.medium))
+                                                .accessibilityIdentifier("flow-confirm")
+                                                .frame(minHeight: 44)
+                                        }
                                     }.padding(.horizontal, 4)
                                 }
                                 if let report = model.report { overview(report) }

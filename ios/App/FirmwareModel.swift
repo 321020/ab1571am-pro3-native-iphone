@@ -31,10 +31,15 @@ final class FirmwareModel: ObservableObject {
     private(set) lazy var flow = OperationFlow(
         saved: FlowPreference.read(), reviewing: pending != nil,
         store: FlowPreference.write)
-    @Published private(set) var sharing = false
+    @Published private(set) var sharing = true
+    @Published private(set) var confirmStatistics = false
+    private func refreshStatistics() {
+        sharing = flow.selected
+        confirmStatistics = flow.needsConfirmation
+    }
     func shareFlow(_ enabled: Bool) {
         flow.allow(enabled)
-        sharing = flow.runID != nil
+        refreshStatistics()
     }
     @Published private(set) var info: Inspection?
     @Published private(set) var sample = false
@@ -82,7 +87,7 @@ final class FirmwareModel: ObservableObject {
 
     init() {
         reloadReceipt()
-        sharing = flow.runID != nil
+        refreshStatistics()
         #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("--simulate-pro3-failure") {
                 notice("未能连接耳机的诊断服务。", at: .connect)
@@ -248,7 +253,7 @@ final class FirmwareModel: ObservableObject {
     }
     func scene(_ phase: ScenePhase) {
         foreground = phase == .active
-        if foreground { sharing = flow.runID != nil }
+        if foreground { refreshStatistics() }
         if phase == .background { flow.leave() }
         if phase == .background && self.phase != .idle {
             if locked { problem("应用已进入后台，通信停止。") } else { cancel() }

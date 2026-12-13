@@ -33,7 +33,7 @@ struct BackupDocument: FileDocument {
     }
 }
 
-/// A revocable, short-lived choice. This file is independent of pending.json.
+/// The choice survives alias rotation. This file is independent of pending.json.
 enum FlowPreference {
     private static func location() throws -> URL {
         let fm = FileManager.default

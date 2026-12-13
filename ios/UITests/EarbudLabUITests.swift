@@ -25,6 +25,10 @@ final class EarbudLabUITests: XCTestCase {
         let app = open()
         capture(app, "01 Home")
         XCTAssertTrue(app.staticTexts["耳机固件助手"].exists)
+        let usage = app.switches["flow-consent"]
+        XCTAssertTrue(usage.exists)
+        XCTAssertEqual(usage.value as? String, "1")
+        XCTAssertTrue(app.buttons["flow-confirm"].exists)
         XCTAssertTrue(app.buttons["从备份恢复主控"].exists)
         let native = app.buttons["iPhone 原生控制版"]
         let original = app.buttons["原版固件"]
