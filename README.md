@@ -9,13 +9,18 @@
 ## 使用入口
 
 - [iOS 耳机固件助手与真机验证说明](ios/README.md)（免费，TestFlight 内测准备中）
+- [内测录入资料](ios/BETA.md) · [隐私说明](ios/PRIVACY.md) · [支持与排查](ios/SUPPORT.md)
 - [TestFlight 内测准备、签名和上传](ios/TESTFLIGHT.md) · [手动运行工作流](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/actions/workflows/testflight.yml)
 - [完整刷写指南](docs/刷写指南.md)
 - [已知问题与验证边界](docs/known-issues.md)
 - [精确固件配置](profile.json)
 - [参考资料与依赖说明](THIRD_PARTY_NOTICES.md)
 
-公开包不包含原始或修改后的完整固件、双耳完整备份、设备标识、配对数据、厂商 SDK 二进制文件，或绑定私人蓝牙地址的 APK。主控镜像本身也可能包含设备标识，因此需要从自己的完整备份生成升级包。
+**iPhone 用户**请从上方 iOS 入口开始。App 只从[项目网站](https://www.helious.xyz/pro3/)下载两份已核验的固定成品包之一。用户 ZIP 仅用于备份、核对设备与选择目标，App 不会从中修改或生成安装包。iPhone 诊断服务、换耳和安装仍待真机验证。
+
+## 早期 Android 实验复现
+
+以下内容属于独立的历史实验工具链。公开源码包不包含原始或修改后的完整固件、双耳完整备份、设备标识、配对数据、厂商 SDK 二进制文件，或绑定私人蓝牙地址的 APK。历史离线工具需要使用自己的完整备份。
 
 只有精确哈希匹配的镜像才被工具接受。同芯片、同外壳、相同版本文字都不能代替这个检查。不要删除校验，也不要使用另一副耳机的备份。
 
