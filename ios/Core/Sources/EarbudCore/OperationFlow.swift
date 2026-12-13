@@ -53,14 +53,17 @@ import Foundation
     }
 
     public convenience init(saved: Data?, reviewing: Bool, store: @escaping (Data?) throws -> Void) {
-        self.init(saved: saved, reviewing: reviewing, store: store, now: { Date().timeIntervalSince1970 }) {
-            request in
-            Task(priority: .utility) {
-                let response = HTTPStream.open(request, total: 8, limit: 128)
-                defer { response.cancel() }
-                do { for try await _ in response.events {} } catch { /* Best effort only. */  }
-            }
-        }
+        self.init(
+            saved: saved, reviewing: reviewing, store: store, now: { Date().timeIntervalSince1970 },
+            deliver: { request in
+                Task(priority: .utility) {
+                    let response = HTTPStream.open(request, total: 8, limit: 128)
+                    defer { response.cancel() }
+                    do { for try await _ in response.events {} } catch {
+                        // Best effort only. Never block or retry the device operation.
+                    }
+                }
+            })
     }
     init(
         saved: Data?, reviewing: Bool, store: @escaping (Data?) throws -> Void,

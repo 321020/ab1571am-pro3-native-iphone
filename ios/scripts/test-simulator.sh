@@ -40,12 +40,12 @@ case "${1:-all}" in
     *) exit 2 ;;
 esac
 xcodebuild test-without-building "${args[@]}" -resultBundlePath "$out/Smoke.xcresult" \
-    -only-testing:EarbudLabUITests -test-timeouts-enabled YES -default-test-execution-time-allowance 100
+    -only-testing:EarbudLabUITests -test-timeouts-enabled YES -default-test-execution-time-allowance 180
 xcrun xcresulttool get test-results summary --path "$out/Smoke.xcresult" > "$out/summary.json"
 python3 - "$out/summary.json" <<'PY'
 import json, sys
 s = json.load(open(sys.argv[1]))
-assert s["passedTests"] > 0 and s["failedTests"] == 0, s
+assert s["passedTests"] >= 3 and s["failedTests"] == 0 and s.get("skippedTests", 0) == 0, s
 print("UI tests passed:", s["passedTests"])
 PY
 xcrun xcresulttool export attachments --path "$out/Smoke.xcresult" --output-path "$out/screenshots"

@@ -42,7 +42,7 @@ jobs:
   simulator:
     name: iPhone firmware assistant UI
     runs-on: macos-26
-    timeout-minutes: 16
+    timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       EARBUD_IOS: "26.2"
@@ -71,8 +71,10 @@ jobs:
         timeout-minutes: 4
         run: bash ios/scripts/test-simulator.sh boot 2>&1 | tee results/boot.log
         shell: bash
-      - name: Test firmware choices, guide and local report
-        timeout-minutes: 5
+      # Cold launches and writing the xcresult (including screenshots) also
+      # count against the step timeout. A passing XCTest run must finish both.
+      - name: Test firmware choices, guide, local report and optional feedback
+        timeout-minutes: 12
         run: bash ios/scripts/test-simulator.sh test 2>&1 | tee results/ui.log
         shell: bash
       - name: Upload validation evidence
