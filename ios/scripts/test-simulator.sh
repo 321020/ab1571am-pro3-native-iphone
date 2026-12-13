@@ -6,6 +6,12 @@ out="${EARBUD_RESULTS:-$PWD/.build/ui-$(date +%s)}"
 mkdir -p "$out"
 id="${EARBUD_SIMULATOR_ID:-}"
 if [[ -z "$id" ]]; then
+    if [[ "${EARBUD_COMPACT_DARK:-0}" == 1 ]]; then
+        runtime="com.apple.CoreSimulator.SimRuntime.iOS-${EARBUD_IOS//./-}"
+        id="$(xcrun simctl create 'Earbud compact' com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation "$runtime" || true)"
+    fi
+fi
+if [[ -z "$id" ]]; then
     id="$(xcrun simctl list devices available --json | python3 -c '
 import json, sys, re
 phones = []
@@ -15,9 +21,10 @@ for runtime, devices in json.load(sys.stdin)["devices"].items():
     if sys.argv[1] and ".".join(map(str, version)) != sys.argv[1]: continue
     for device in devices:
         if device["name"].startswith("iPhone") and device.get("isAvailable", True):
-            phones.append((version, device["name"] == "iPhone 17", device["name"], device["udid"]))
+            rank = (device["name"] in ("iPhone SE (3rd generation)", "iPhone 13 mini", "iPhone 16e")) if sys.argv[2]=="1" else device["name"]=="iPhone 17"
+            phones.append((version,rank,device["name"],device["udid"]))
 if not phones: sys.exit("No iPhone simulator installed")
-print(max(phones)[-1])' "${EARBUD_IOS:-}")"
+print(max(phones)[-1])' "${EARBUD_IOS:-}" "${EARBUD_COMPACT_DARK:-0}")"
 fi
 args=(-project EarbudLab.xcodeproj -scheme EarbudLab -configuration Debug
       -destination "platform=iOS Simulator,id=$id" -parallel-testing-enabled NO
@@ -25,7 +32,9 @@ args=(-project EarbudLab.xcodeproj -scheme EarbudLab -configuration Debug
 case "${1:-all}" in
     select) echo "$id"; exit 0 ;;
     build) xcodebuild build-for-testing "${args[@]}"; exit 0 ;;
-    boot) xcrun simctl bootstatus "$id" -b; exit 0 ;;
+    boot) xcrun simctl bootstatus "$id" -b
+          if [[ "${EARBUD_COMPACT_DARK:-0}" == 1 ]]; then xcrun simctl ui "$id" appearance dark; fi
+          exit 0 ;;
     test) ;;
     all) xcodebuild build-for-testing "${args[@]}"; xcrun simctl bootstatus "$id" -b ;;
     *) exit 2 ;;

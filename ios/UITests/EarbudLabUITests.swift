@@ -1,78 +1,79 @@
 import XCTest
 
-final class EarbudLabUITests:XCTestCase {
+final class EarbudLabUITests: XCTestCase {
     @MainActor private func open() -> XCUIApplication {
-        continueAfterFailure=false
-        let app=XCUIApplication()
+        continueAfterFailure = false
+        let app = XCUIApplication()
         app.launch()
-        XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout:18))
+        XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout: 18))
         return app
     }
-    @MainActor private func capture(_ app:XCUIApplication,_ title:String) {
-        let screenshot=XCTAttachment(screenshot:app.screenshot())
-        screenshot.name=title
+    @MainActor private func capture(_ app: XCUIApplication, _ title: String) {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = title
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }
-    @MainActor private func reveal(_ element:XCUIElement,in app:XCUIApplication) {
+    @MainActor private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<4 {
-            if element.exists && element.isHittable {return}
+            if element.exists && element.isHittable { return }
             app.swipeUp()
         }
         XCTAssertTrue(element.isHittable)
     }
     @MainActor func testVersionChoiceAndGuideWithoutBluetooth() {
-        let app=open()
-        capture(app,"01 Home")
+        let app = open()
+        capture(app, "01 Home")
         XCTAssertTrue(app.staticTexts["耳机固件助手"].exists)
-        let native=app.buttons["iPhone 原生控制版"],original=app.buttons["原版固件"]
-        reveal(native,in:app)
+        let native = app.buttons["iPhone 原生控制版"]
+        let original = app.buttons["原版固件"]
+        reveal(native, in: app)
         native.tap()
         XCTAssertTrue(native.isSelected)
-        reveal(original,in:app)
+        reveal(original, in: app)
         original.tap()
         XCTAssertTrue(original.isSelected)
         XCTAssertFalse(native.isSelected)
         XCTAssertFalse(app.buttons["开始暂存"].exists)
         XCTAssertFalse(app.buttons["确认安装"].exists)
         app.swipeDown()
-        let guide=app.buttons["使用指南"]
+        let guide = app.buttons["使用指南"]
         XCTAssertTrue(guide.isHittable)
         guide.tap()
-        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout:8))
-        capture(app,"02 Guide")
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 8))
+        capture(app, "02 Guide")
         app.buttons["完成"].tap()
-        XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.buttons["复核并安装"].exists)
     }
 
     @MainActor func testFreeSampleReport() {
-        let app=open()
-        func containing(_ text:String)->XCUIElement {
-            let p=NSPredicate(format:"label CONTAINS %@ OR value CONTAINS %@",text,text)
-            return app.descendants(matching:.any).matching(p).firstMatch
+        let app = open()
+        func containing(_ text: String) -> XCUIElement {
+            let p = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
+            return app.descendants(matching: .any).matching(p).firstMatch
         }
-        let sample=app.buttons["查看示例报告"]
-        reveal(sample,in:app)
+        let sample = app.buttons["查看示例报告"]
+        reveal(sample, in: app)
         sample.tap()
-        XCTAssertTrue(containing("演示数据 · 未连接耳机").waitForExistence(timeout:8))
-        for text in ["双耳概况","连接耳","88%","另一耳","83%","V310.1.865.11"] {
-            XCTAssertTrue(containing(text).exists,text)
+        XCTAssertTrue(containing("演示数据 · 未连接耳机").waitForExistence(timeout: 8))
+        for text in ["双耳概况", "连接耳", "88%", "另一耳", "83%", "V310.1.865.11"] {
+            XCTAssertTrue(containing(text).exists, text)
         }
-        capture(app,"03 Sample")
-        let disclosure=containing("查看报告内容")
-        reveal(disclosure,in:app)
+        capture(app, "03 Sample")
+        let disclosure = containing("查看报告内容")
+        reveal(disclosure, in: app)
         disclosure.tap()
         app.swipeUp()
-        XCTAssertTrue(containing("非实机检测结果").waitForExistence(timeout:5))
-        for text in ["连接耳　电量 88%","另一耳　电量 83%","5 个百分点","0xFFFF / 0xFFFF"] {
-            XCTAssertTrue(containing(text).exists,text)
+        XCTAssertTrue(containing("非实机检测结果").waitForExistence(timeout: 5))
+        for text in ["连接耳　电量 88%", "另一耳　电量 83%", "5 个百分点", "0xFFFF / 0xFFFF"] {
+            XCTAssertTrue(containing(text).exists, text)
         }
         XCTAssertFalse(app.buttons["开始暂存"].exists)
-        capture(app,"04 Report")
-        let back=app.buttons["返回连接耳机"]
-        reveal(back,in:app)
+        capture(app, "04 Report")
+        let back = app.buttons["返回连接耳机"]
+        reveal(back, in: app)
         back.tap()
-        XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout: 8))
     }
 }

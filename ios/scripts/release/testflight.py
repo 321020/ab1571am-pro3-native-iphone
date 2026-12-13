@@ -148,15 +148,37 @@ def verify_payload(info, ids):
             and info.get("CFBundleShortVersionString") == version,
             "Unexpected bundle ID, marketing version or build number.")
     require(info.get("CFBundleExecutable") == SCHEME and info.get("CFBundlePackageType") == "APPL"
-            and info.get("NSBluetoothAlwaysUsageDescription")
+            and "确认" in info.get("NSBluetoothAlwaysUsageDescription", "")
+            and "固件" in info.get("NSBluetoothAlwaysUsageDescription", "")
+            and info.get("CFBundleDisplayName") == "耳机固件助手"
             and info.get("CFBundleSupportedPlatforms") == ["iPhoneOS"],
             "The build must be a device app with a Bluetooth usage description.")
     require(info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName") == "AppIcon",
             "App Store icon missing from the device archive.")
+    require(info.get("UIDeviceFamily") == [1] and info.get("MinimumOSVersion") in ("16.0", "16.0.0"),
+            "Expected iPhone, iOS 16 or newer.")
+    require(not info.get("NSAppTransportSecurity", {}).get("NSAllowsArbitraryLoads"),
+            "Do not disable transport security.")
+
+
+def verify_privacy(data):
+    manifest = plistlib.loads(data)
+    # HTTPS downloads and tutorial access may create server access logs.
+    types = manifest.get("NSPrivacyCollectedDataTypes", [])
+    expected = {"NSPrivacyCollectedDataTypeOtherDiagnosticData", "NSPrivacyCollectedDataTypeProductInteraction"}
+    require(manifest.get("NSPrivacyTracking") is False and manifest.get("NSPrivacyTrackingDomains") == []
+            and len(types) == 2 and {row.get("NSPrivacyCollectedDataType") for row in types} == expected
+            and all(row.get("NSPrivacyCollectedDataTypeTracking") is False and
+                    row.get("NSPrivacyCollectedDataTypeLinked") is True and
+                    row.get("NSPrivacyCollectedDataTypePurposes") == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+                    for row in types)
+            and isinstance(manifest.get("NSPrivacyAccessedAPITypes"), list),
+            "Review the app privacy manifest before release.")
 
 
 def inspect_files(paths):
-    forbidden = (".bin", ".p8", ".p12", ".pem", ".keychain-db", ".storekit", ".zip", ".log")
+    forbidden = (".bin", ".p8", ".p12", ".pem", ".keychain-db", ".storekit", ".zip", ".log",
+                 ".pfx", ".key", ".csr", ".jsonl", ".apk", ".aar", ".jks", ".fota", ".mobileconfig")
     require(not any(p.lower().endswith(forbidden) for p in paths),
             "Unexpected firmware, device backup, private key, StoreKit configuration or log in application.")
 
@@ -171,6 +193,7 @@ def archive(tmp, ids, signing=None):
     require(app.is_dir() and (app / SCHEME).is_file(), "No installable app target in archive.")
     info = plistlib.loads((app / "Info.plist").read_bytes())
     verify_payload(info, ids)
+    verify_privacy((app / "PrivacyInfo.xcprivacy").read_bytes())
     inspect_files([str(p) for p in app.rglob("*")])
     arch = run("xcrun", "lipo", "-archs", app / SCHEME).decode().strip()
     require("arm64" in arch.split(), "Device executable has no arm64 slice.")
@@ -182,7 +205,8 @@ def archive(tmp, ids, signing=None):
         evidence = dict(commit=os.getenv("GITHUB_SHA", ""), bundle_id=bundle, version=version,
                         build=number, platform="iPhoneOS", architectures=arch,
                         sdk=info.get("DTSDKName"), xcode=info.get("DTXcodeBuild"),
-                        signed=False, uploaded=False, sha256=hashlib.sha256((app / SCHEME).read_bytes()).hexdigest())
+                        signed=False, uploaded=False, privacy_manifest=True, display_name=info["CFBundleDisplayName"],
+                        minimum_os=info["MinimumOSVersion"], sha256=hashlib.sha256((app / SCHEME).read_bytes()).hexdigest())
         path = ROOT / ".build" / "testflight-check.json"
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
@@ -254,6 +278,7 @@ def export_ipa(tmp, ids, signing, target):
     with zipfile.ZipFile(ipa) as z:
         require(z.testzip() is None, "IPA integrity failure.")
         verify_payload(plistlib.loads(z.read("Payload/EarbudLab.app/Info.plist")), ids)
+        verify_privacy(z.read("Payload/EarbudLab.app/PrivacyInfo.xcprivacy"))
         inspect_files(z.namelist())
     note("IPA checked locally. The signed IPA will not be published as a GitHub artifact.")
     return ipa

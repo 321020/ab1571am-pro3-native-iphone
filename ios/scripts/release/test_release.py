@@ -2,6 +2,7 @@ import base64
 import copy
 import datetime as dt
 import json
+import plistlib
 from pathlib import Path
 import shutil
 import subprocess
@@ -22,6 +23,42 @@ VALID = {"expired": False, "processing": "VALID", "audience": "INTERNAL_ONLY",
 
 
 class GuardTests(unittest.TestCase):
+    def test_valid_processing_does_not_imply_available_testflight(self):
+        for state in [None, "PROCESSING", "PROCESSING_EXCEPTION", "EXPIRED",
+                      "IN_EXPORT_COMPLIANCE_REVIEW", "MISSING_EXPORT_COMPLIANCE"]:
+            c = Mock()
+            c.build.return_value = {**VALID, "internal": state}
+            with self.assertRaises(ReleaseError):
+                check_build(c, "1", IDS[1], IDS[2], Mock())
+        for fields in [{"expired": None}, {"audience": None}]:
+            c = Mock()
+            c.build.return_value = {**VALID, **fields}
+            with self.assertRaises(ReleaseError):
+                check_build(c, "1", IDS[1], IDS[2], Mock())
+        c = Mock()
+        c.build.side_effect = [{**VALID, "internal":"PROCESSING"}, {**VALID, "internal":"IN_BETA_TESTING"}]
+        with patch("asc.time.sleep") as pause:
+            result = check_build(c, "1", IDS[1], IDS[2], Mock(), wait_seconds=90)
+            self.assertEqual(result["internal"], "IN_BETA_TESTING")
+            pause.assert_called_once()
+
+    def test_privacy_manifest_and_iphone_product(self):
+        data = (tf.ROOT / "Config" / "PrivacyInfo.xcprivacy").read_bytes()
+        tf.verify_privacy(data)
+        changed = plistlib.loads(data)
+        changed["NSPrivacyTracking"] = True
+        with self.assertRaises(ReleaseError):
+            tf.verify_privacy(plistlib.dumps(changed))
+        info = plistlib.loads((tf.ROOT / "Config" / "Info.plist").read_bytes())
+        info.update(CFBundleIdentifier=ID, CFBundleVersion=IDS[2], CFBundleShortVersionString=IDS[1],
+                    CFBundleExecutable=tf.SCHEME, CFBundleSupportedPlatforms=["iPhoneOS"], UIDeviceFamily=[1],
+                    MinimumOSVersion="16.0", CFBundleIcons={"CFBundlePrimaryIcon":{"CFBundleIconName":"AppIcon"}})
+        tf.verify_payload(info,IDS)
+        for changes in [{"NSBluetoothAlwaysUsageDescription":"read-only"}, {"UIDeviceFamily":[2]},
+                        {"NSAppTransportSecurity":{"NSAllowsArbitraryLoads":True}}]:
+            with self.assertRaises(ReleaseError):
+                tf.verify_payload({**info,**changes},IDS)
+
     def test_archive_identity(self):
         self.assertEqual(tf.identifiers(ID, "24"), IDS)
         for bid, n in [("com.example.EarbudLab", "1"), ("a/b", "4"), ("x.y a", "2"),

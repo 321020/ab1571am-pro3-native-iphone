@@ -61,7 +61,7 @@ public struct Report: Equatable {
             "另一耳　电量 \(levels[1])%　主控 SHA-256　\(hashes[1])",
             "双耳电量差　\(abs(levels[0] - levels[1])) 个百分点",
             batteryNote, "升级状态　" + status, stateNote,
-            "此报告不含蓝牙地址或设备名称。只读检测不能证明可以安全刷写。"
+            "此报告不含蓝牙地址或设备名称。只读检测不能证明可以安全刷写。",
         ].joined(separator: "\n")
     }
 }

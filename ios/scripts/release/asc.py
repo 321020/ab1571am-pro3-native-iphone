@@ -121,15 +121,21 @@ def check_build(client, app_id, version, number, report, wait_seconds=0):
                    " · internal testing: " + str(data["internal"]))
             previous = data
         if data:
-            require(not data["expired"], "TestFlight build has expired.")
+            require(data["expired"] is not True, "TestFlight build has expired.")
             require(data["processing"] not in ("FAILED", "INVALID"), "Apple rejected the uploaded build.")
-            if data["processing"] == "VALID":
-                require(data["audience"] == "INTERNAL_ONLY",
-                        "Apple has not confirmed INTERNAL_ONLY. Inspect the build in App Store Connect.")
-                if data["internal"] == "MISSING_EXPORT_COMPLIANCE":
-                    raise ReleaseError("Apple requires an export compliance answer in App Store Connect.")
-                report("Apple has processed this internal-only build. Check tester access separately.")
+            require(data["audience"] in (None, "INTERNAL_ONLY"),
+                    "Unexpected build audience. Inspect App Store Connect.")
+            state = data["internal"]
+            if state == "MISSING_EXPORT_COMPLIANCE":
+                raise ReleaseError("Apple requires an export compliance answer in App Store Connect.")
+            if state == "IN_EXPORT_COMPLIANCE_REVIEW":
+                raise ReleaseError("Apple is reviewing export compliance. Check status later without resending.")
+            require(state not in ("PROCESSING_EXCEPTION", "EXPIRED"),
+                    "Apple reported an internal testing problem. Inspect the build in App Store Connect.")
+            if (data["processing"] == "VALID" and data["audience"] == "INTERNAL_ONLY"
+                    and data["expired"] is False and state in ("READY_FOR_BETA_TESTING", "IN_BETA_TESTING")):
+                report("Internal processing complete. Check that your tester group has this build and your account.")
                 return data
         if time.monotonic() >= end:
-            raise ReleaseError("Apple processing is unconfirmed. Use status with this build number. Do not upload again.")
+            raise ReleaseError("Internal build readiness unconfirmed. Use status with this build number. Do not upload again.")
         time.sleep(min(30, max(0, end - time.monotonic())))
