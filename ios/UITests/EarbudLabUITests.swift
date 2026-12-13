@@ -25,6 +25,7 @@ final class EarbudLabUITests: XCTestCase {
         let app = open()
         capture(app, "01 Home")
         XCTAssertTrue(app.staticTexts["耳机固件助手"].exists)
+        XCTAssertTrue(app.buttons["从备份恢复主控"].exists)
         let native = app.buttons["iPhone 原生控制版"]
         let original = app.buttons["原版固件"]
         reveal(native, in: app)
@@ -36,6 +37,7 @@ final class EarbudLabUITests: XCTestCase {
         XCTAssertFalse(native.isSelected)
         XCTAssertFalse(app.buttons["开始暂存"].exists)
         XCTAssertFalse(app.buttons["确认安装"].exists)
+        XCTAssertFalse(app.buttons["下载并校验成品包"].exists)
         app.swipeDown()
         let guide = app.buttons["使用指南"]
         XCTAssertTrue(guide.isHittable)

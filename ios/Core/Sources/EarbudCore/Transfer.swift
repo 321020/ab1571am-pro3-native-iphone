@@ -147,17 +147,21 @@ extension Wire {
         try require(waiting.isEmpty && received.isEmpty, "存在未确认的写入数据。")
     }
 
-    func programPair(
-        _ plan: Installation, source: Inspection, foreground: () -> Bool,
-        progress: OperationProgress
-    ) async throws {
-        if plan.alreadyStaged { try await verifyStored(plan, session: false) }
+    func verifySplitReads(_ source: Inspection) async throws {
         // Prove the actual headset can reassemble a split read-only command.
         // No state or firmware changes are made until both checks succeed.
         for role: UInt8 in [0, 1] {
             let hash = try await region(role, Flash.mcu, proof: true)
             try require(hash == source.hash, "分段通信复核失败，未开始写入。")
         }
+    }
+
+    func programPair(
+        _ plan: Installation, source: Inspection, foreground: () -> Bool,
+        progress: OperationProgress
+    ) async throws {
+        if plan.alreadyStaged { try await verifyStored(plan, session: false) }
+        try await verifySplitReads(source)
         let mode: UInt8 = plan.fast ? 1 : 0
         for pass in 0...1 {
             progress("核对双耳暂存区", Double(pass) / 2)

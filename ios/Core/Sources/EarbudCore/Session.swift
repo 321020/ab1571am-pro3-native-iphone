@@ -125,6 +125,9 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         }.value
         try checkLive()
         try await matchLive(plan.bindings, info.peer)
+        // The first TestFlight pass can stop at preparation without ever
+        // starting an OTA session. Recheck the same link on explicit approval.
+        try await wire.verifySplitReads(info)
         try checkLive()
         installation = plan
         step = .prepared

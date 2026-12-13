@@ -4,6 +4,20 @@ import XCTest
 @testable import EarbudCore
 
 final class ArchiveTests: XCTestCase {
+    #if os(macOS)
+        func testPinnedDownloadsUsingAppTransport() async throws {
+            guard ProcessInfo.processInfo.environment["EARBUD_VERIFY_DOWNLOADS"] == "1" else {
+                throw XCTSkip("Network checks run on an explicitly requested release rehearsal.")
+            }
+            for item in Firmware.allCases {
+                let result = try await PackageDownload.fetch(item)
+                try item.verify(result)
+                XCTAssertEqual(result.count, 2_355_200)
+                print(
+                    "HTTPS pinned package checked: " + item.fileName + " (" + String(result.count) + " bytes)")
+            }
+        }
+    #endif
     func testDigestAndZIPChecksums() throws {
         XCTAssertEqual(
             digest(Data("abc".utf8)), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")

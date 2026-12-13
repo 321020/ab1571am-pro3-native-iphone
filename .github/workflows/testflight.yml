@@ -52,6 +52,8 @@ jobs:
           python3 scripts/release/testflight.py tools
       - name: Run Swift tests and create an unsigned iPhone archive
         if: inputs.mode != 'status'
+        env:
+          EARBUD_VERIFY_DOWNLOADS: '1'
         run: |
           set -euo pipefail
           cd ios

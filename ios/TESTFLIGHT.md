@@ -6,6 +6,10 @@
 
 ## 准备一次
 
+本轮准备的是免费内部测试包。App 名称建议、SKU、Beta 描述、测试内容和隐私页见[可填写资料](BETA.md)。申请中无需提供账号或密钥。获批后先确认团队和协议，再创建 App ID 与后台记录。App Store 正式上架需另行准备可提交的构建。
+
+Windows 上可在仓库根目录运行 `pwsh -File ios/scripts/check-testflight.ps1`，核对 main 当前提交的构建结果、分支限制及缺少的配置项。此命令只读 GitHub，不读取密钥内容，不访问 Apple。配置完成后加 `-RequireSigning` 可检查是否具备运行 validate 的前提。
+
 1. 在 [Apple Developer](https://developer.apple.com/account/) 确认团队会员已生效，由账户持有人处理必要协议。注册显式 App ID，默认使用 `xyz.helious.earbudlab`。如已注册其他 ID，在 GitHub 仓库的 Actions **Variables** 设置 `IOS_BUNDLE_ID`。该变量是仓库级的，免签检查也要用到。
 2. 在 App Store Connect 新建 iOS App，使用同一个 Bundle ID。可自行选择可用的应用名和 SKU，例如 `EarbudLab-Pro3-iOS`。现有项目版本为 `0.2.0`。新建记录不等于提交正式审核。
 3. 准备 Apple Distribution 证书和对应私钥，导出带密码的 `.p12`。仅有从 Apple 下载的 `.cer` 不足以签名。创建同一团队、同一 App ID、同一张证书的 **App Store Connect** 分发描述文件，下载 `.mobileprovision`。不使用开发或 Ad Hoc 描述文件。
@@ -58,7 +62,7 @@ $settings = @{
 ## 到底算不算成功
 
 - `check` 成功表示工程可归档。`validate` 成功表示 Apple 验证通过。两者都不会让测试员看到新版本。
-- 上传工具返回成功后还需要 Apple 处理。核对 `processingState=VALID` 和 `buildAudienceType=INTERNAL_ONLY`，再看内部测试状态。处理时间长或回执丢失时先用 `status` 或到 App Store Connect 核实，不要直接重发。
+- 上传工具返回成功后还需要 Apple 处理。要求 `processingState=VALID`、`buildAudienceType=INTERNAL_ONLY`、未过期且内部状态为 `READY_FOR_BETA_TESTING` 或 `IN_BETA_TESTING`。处理时间长或回执丢失时先用 `status` 或到 App Store Connect 核实，不要直接重发。
 - 如果状态为 `MISSING_EXPORT_COMPLIANCE`，由账户持有人在后台按实际情况处理。工作流不会代答加密合规问题或签署协议。
 - 在 App Store Connect 的 TestFlight 内部测试里确认本人有 App 访问权限、组已包含该构建。如未启用自动分发，手动将构建加到组里。iPhone 用对应 Apple 账户接受邀请。内部专用包不能转成公开测试或正式发布包。
 - 真机先打开示例报告，再测试系统已连接耳机的蓝牙权限和双耳读取。遇到异常请保留失败步骤和系统版本，不要公开设备地址、配对信息或备份。

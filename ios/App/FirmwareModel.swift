@@ -34,7 +34,12 @@ final class FirmwareModel: ObservableObject {
     var rechecking: Bool { session?.isRechecking == true }
     var locked: Bool { [.writing, .staged, .commit].contains(phase) }
     var working: Bool { [.search, .check, .backup, .download, .writing, .commit].contains(phase) }
-    var allowsImport: Bool { phase == .connected && !saved && info?.installationIssue == nil }
+    var allowsImport: Bool {
+        if phase == .idle { return !sample && !journalError && pending == nil }
+        return phase == .connected && !saved && info?.installationIssue == nil
+    }
+    private var intervalStart: (date: Date, fraction: Double)?
+    @Published private(set) var estimate: (minutes: Int, updated: Date)?
     var maySelect: Bool {
         if phase == .idle { return !sample && pending == nil && !journalError }
         return (phase == .connected || phase == .prepared) && info?.installationIssue == nil
@@ -61,6 +66,23 @@ final class FirmwareModel: ObservableObject {
     }
 
     private func display(_ text: String, _ fraction: Double) {
+        let linear = (phase == .backup && info?.fast == false) || (phase == .writing && !rechecking)
+        if !linear || fraction <= 0 || fraction == 0.5 || fraction >= 1 {
+            intervalStart = nil
+            estimate = nil
+        } else if let base = intervalStart, (base.fraction < 0.5) == (fraction < 0.5) {
+            let duration = Date().timeIntervalSince(base.date)
+            let end = fraction < 0.5 ? 0.5 : 1.0
+            if duration >= 12 && fraction > base.fraction {
+                let seconds = duration * (end - fraction) / (fraction - base.fraction)
+                if seconds.isFinite && seconds > 0 && seconds < 36000 {
+                    estimate = (Int(ceil(seconds / 60)), Date())
+                }
+            }
+        } else {
+            intervalStart = (Date(), fraction)
+            estimate = nil
+        }
         status = text
         progress = min(1, max(0, fraction))
     }
@@ -187,7 +209,10 @@ final class FirmwareModel: ObservableObject {
             let result = try await s.inspect(progress: display)
             try Task.checkCancellation()
             info = result
-            if result.current == target || result.installationIssue != nil { target = nil }
+            if result.current == target || result.installationIssue != nil {
+                target = nil
+                reference = nil
+            }
             if let receipt = pending {
                 try await s.verify(receipt)
                 try ReceiptStore.verified(receipt)
@@ -195,7 +220,13 @@ final class FirmwareModel: ObservableObject {
                 completed = receipt.target
                 stopLink("两耳均已安装" + receipt.target.title + "。", clearInfo: false)
             } else {
-                transition(.connected, "已核对两耳主控和型号。")
+                if let reference {
+                    try await s.match(reference)
+                    try Task.checkCancellation()
+                    transition(.connected, "已核实备份属于当前双耳。恢复前还会备份当前版本。")
+                } else {
+                    transition(.connected, "已核对两耳主控和型号。")
+                }
                 issue = result.backupIssue ?? result.installationIssue
             }
         }
@@ -203,6 +234,8 @@ final class FirmwareModel: ObservableObject {
 
     func choose(_ item: Firmware?) {
         if phase == .idle && maySelect {
+            if reference != nil { status = "先在 iPhone 蓝牙设置中连接双耳，再开始检测。" }
+            reference = nil
             target = item
             return
         }
@@ -216,7 +249,11 @@ final class FirmwareModel: ObservableObject {
         transition(.connected, saved ? "已保存本次备份。" : "预检完成，请确认目标固件。")
     }
     func importZip(_ url: URL) {
-        guard allowsImport, let s = session else { return }
+        guard allowsImport else { return }
+        let s = session
+        let previous = phase
+        reference = nil
+        target = nil
         perform(.check, "在本机校验备份与两耳身份") { [self] in
             let result: BackupReference
             do {
@@ -226,14 +263,19 @@ final class FirmwareModel: ObservableObject {
             } catch {
                 try Task.checkCancellation()
                 issue = "无法使用这个 ZIP。请选择本工具为当前双耳导出的原始文件。"
-                transition(.connected, "未写入耳机。")
+                transition(previous, "文件校验未通过。未写入耳机。")
                 return
             }
             try Task.checkCancellation()
-            try await s.match(result)
+            guard let destination = result.target else {
+                transition(previous, "备份有效，该版本目前只能留档。")
+                return
+            }
+            if let s { try await s.match(result) }
             target = result.target
             reference = result
-            transition(.connected, "已匹配当前双耳。恢复前仍会备份当前版本。")
+            transition(
+                previous, s == nil ? "备份对应“" + destination.title + "”。请连接原耳机核对双耳。" : "已匹配当前双耳。恢复前仍会备份当前版本。")
         }
     }
     func backup(only: Bool) {
@@ -286,8 +328,9 @@ final class FirmwareModel: ObservableObject {
                 return
             }
             try Task.checkCancellation()
+            display("正在用只读查询核实双耳分段通信", 0)
             try await s.prepare(target, package: data, restoring: reference)
-            transition(.prepared, "成品包和双耳备份均已核实。")
+            transition(.prepared, "成品包和双耳分段通信已核对，尚未写入。")
         }
     }
 

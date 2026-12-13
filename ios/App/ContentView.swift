@@ -46,6 +46,11 @@ struct ContentView: View {
                                 workflow.id("work")
                                 if let r = model.report, !model.working && !model.locked { reportPanel(r) }
                                 if model.phase == .idle && !waiting {
+                                    Button {
+                                        importer = true
+                                    } label: {
+                                        Label("从备份恢复主控", systemImage: "doc.badge.clock")
+                                    }.secondaryAction()
                                     Button("查看示例报告") {
                                         reportOpen = false
                                         model.showSample()
@@ -302,6 +307,14 @@ struct ContentView: View {
                         Text("已用")
                         Text(model.started, style: .timer).monospacedDigit().fixedSize()
                     }.font(.subheadline)
+                    if let estimate = model.estimate {
+                        TimelineView(.periodic(from: .now, by: 1)) { context in
+                            if context.date.timeIntervalSince(estimate.updated) < 8 {
+                                Text("本耳传输预计还需约 " + String(estimate.minutes) + " 分钟")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
                 } else {
                     ProgressView()
                 }

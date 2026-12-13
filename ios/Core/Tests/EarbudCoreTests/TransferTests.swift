@@ -188,7 +188,7 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
             if fault == "bad-digest" && q[0] == 21 { hash[0] ^= 2 }
             try done(p + hash)
         case 0x1c08:
-            try check(splitTests == 2 && p.count == 2 && p[0] == 3)
+            try check(splitTests == 4 && p.count == 2 && p[0] == 3)
             modes.append(p[1])
             if fault == "refused" { try raw([15]) } else { try done(fault == "mode" ? [3, 0] : p) }
         case 0x1c1c: try done([1, 0, 200, 0])
@@ -349,6 +349,9 @@ final class TransferTests: XCTestCase {
         XCTAssertTrue(pair.modes.isEmpty)
         try await s.prepare(target, package: bytes, restoring: restore)
         XCTAssertEqual(s.step, .prepared)
+        XCTAssertEqual(pair.splitTests, 2)
+        XCTAssertTrue(pair.modes.isEmpty)
+        XCTAssertNil(pair.calls[0x402])
         return s
     }
 
@@ -365,7 +368,7 @@ final class TransferTests: XCTestCase {
             XCTAssertEqual(link.peak, other ? 3 : 4)
             XCTAssertEqual(link.confirmed.map(\.count), [6608, 6608])
             XCTAssertEqual(link.calls[0x402], 6608)
-            XCTAssertEqual(link.splitTests, 2)
+            XCTAssertEqual(link.splitTests, 4)
             XCTAssertFalse(link.committed)
             XCTAssertEqual(session.step, .staged)
             try await session.keepAlive()
