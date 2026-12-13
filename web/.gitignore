@@ -1,0 +1,16 @@
+# Private inputs, operator state and local builds
+*.zip
+*.bin
+*.program
+*.log
+*.pem
+*.key
+.env*
+/evidence/
+/private/
+/server/pro3-diag
+/server/pro3-diag.exe
+/server/.pending-*
+/server/state/
+/server/testdata/
+node_modules/

@@ -1,0 +1,77 @@
+/* Customer support has no device controls. */
+.checkpage .backlink{color:#4546bb;text-decoration:none;font-weight:570}
+.panel.diagnosis{margin-top:16px;padding:18px 22px;overflow-wrap:anywhere}
+.support-line{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 14px}
+.support-line strong{color:#703e11}
+.support-line .text{color:#4645ce}
+#failureDialog{width:min(440px,100% - 28px);padding:25px 26px 26px}
+.support-symbol{height:42px;width:42px;background:#fff0d7;color:#955511;border-radius:50%;display:grid;place-items:center;font-size:1.5rem;font-weight:700;margin-bottom:12px}
+.received .support-symbol{color:#137354;background:#e5f7ee}
+#failureDialog h2{padding:0;margin:0 0 5px}
+#failureDialog p{font-size:1rem;margin:5px 0 12px;line-height:1.6}
+#offer{border-top:1px solid var(--stroke);padding-top:16px;margin-top:16px}
+#offer details p{font-size:.90625rem;margin:0 0 4px}
+#offer summary{font-size:.91rem;min-height:36px;color:#4848b5}
+#offer summary:after{content:"＋";margin-left:auto}
+#offer details[open] summary:after{content:"−"}
+#failureDialog #reportStatus{color:#774714}
+#failureDialog #reportStatus:empty{display:none}
+#failureDialog .actions{margin-top:18px;gap:10px}
+#failureDialog .actions button{padding-inline:12px;flex:1 0 auto;min-height:48px}
+#failureDialog .actions .primary{flex-grow:1.4}
+#failureDialog.received .secondary{background:var(--primary);color:#fff;box-shadow:none}
+@media(max-width:400px){#failureDialog{padding:20px}}
+.checkpage .wrap{max-width:800px}
+.checkpage .backlink{font-size:.93rem}
+.checkpage .intro{padding:36px 0 24px}
+.checkpage .intro h1{margin:0 0 10px;letter-spacing:-.018em;font-size:clamp(1.65rem,5vw,2.12rem);display:block;min-height:auto;width:auto}
+.checkpage .intro p{max-width:42em}
+.checkpage .ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.checkpage .option{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px;position:relative}
+.checkpage .option.main{background:linear-gradient(138deg,#edf3ff,#f1efff);border-color:#dce0fa}
+.checkpage .option h2{font-size:1.17rem}
+.checkpage .option p{margin-bottom:6px}
+.checkpage .option button{margin-top:auto}
+.checkpage .hint{color:#4c4cba;font-weight:600;font-size:.9rem}
+.checkpage .supportNote{padding:8px 20px;margin-top:20px}
+.checkpage .supportNote p{margin:0 0 16px}
+.checkpage .supportNote summary:after{content:'＋';margin-left:auto;color:var(--soft)}
+.checkpage .supportNote details[open] summary:after{content:'−'}
+.checkpage #checkStatus{margin-top:15px;font-weight:570;color:#37438d}
+.checkpage #stop{min-height:42px}
+.checkpage footer{text-align:center}
+@media(max-width:620px){
+ .checkpage .ways{grid-template-columns:1fr;gap:12px}
+ .checkpage .option,.panel.diagnosis{padding:18px}
+ .checkpage .option button{width:100%}
+ .checkpage .intro{padding:24px 2px 18px}
+ .checkpage .backlink{font-size:.875rem}
+ .panel.diagnosis{border-radius:17px}
+ .checkpage .supportNote{padding:4px 16px}
+ .checkpage .option{gap:7px}
+ .checkpage .top .brand{font-size:1rem}
+}
+
+#failureDialog .contactLabel{font-size:1rem;font-weight:650;display:block;margin-bottom:8px}
+#contact{font:inherit;font-size:1rem;color:var(--ink);background:#f8f9fe;width:100%;padding:12px;border:1px solid #c6cde2;border-radius:12px;min-height:48px;outline-offset:2px}
+#contact:focus-visible{outline:2px solid var(--primary)}
+#contact[aria-invalid=true]{border-color:#ba550d}
+#contact::placeholder{color:#656e87}
+#failureDialog #contactHint{font-size:.9rem;margin:10px 0 5px}
+#failedHeading:focus{outline:none}
+#failureDialog .actions{flex-wrap:wrap}
+#programOffer{background:#f5f5ff;border:1px solid #e3e2fc;border-radius:12px;margin:12px 0 3px}
+#programOffer label{display:flex;align-items:flex-start;gap:9px;padding:11px;cursor:pointer;font-weight:600;font-size:.93rem;line-height:1.45}
+#programOffer input{flex:none;width:19px;height:19px;accent-color:var(--primary);margin:1px 0 0}
+#programOffer small{display:block;font-weight:400;font-size:.85rem;color:#525a72;margin-top:4px}
+#failureDialog:has(#programOffer:not([hidden])){max-height:calc(100dvh - 24px)}
+#failureDialog:has(#programOffer:not([hidden])) .support-symbol{display:none}
+#failureDialog:has(#programOffer:not([hidden])) .actions{position:sticky;bottom:-18px;background:white;padding-block:10px;margin-block:4px -10px}
+@media(max-width:360px){#contact::placeholder{font-size:.87rem}}
+@media(max-width:480px) and (max-height:760px){
+ #failureDialog{max-height:calc(100dvh - 28px);padding:18px}
+ #failureDialog:not(.received) .support-symbol{display:none}
+ #failureDialog #offer{padding-top:11px;margin-top:11px}
+ #failureDialog .actions{margin-top:12px}
+ #failureDialog #offer details p{line-height:1.5;overflow-wrap:anywhere}
+}

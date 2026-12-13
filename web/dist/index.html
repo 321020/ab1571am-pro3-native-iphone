@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="description" content="为第三方 AB1571AM Pro 3 耳机检查双耳版本，备份并选择原生控制版或原版主控。在本机浏览器处理。">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.helious.xyz/pro3/media/; media-src 'self' https://www.helious.xyz/pro3/media/; base-uri 'none'; form-action 'none'; connect-src https://www.helious.xyz/pro3/packages/ https://www.helious.xyz/pro3/api/report https://www.helious.xyz/pro3/api/firmware; object-src 'none'">
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="diagnosis.css?v=12">
+  <title>Pro 3 固件助手</title>
+  <script type="module" src="app.mjs"></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="bt" viewBox="0 0 24 24"><path d="m6 6 12 12-6 4V2l6 4L6 18"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M12 6C9 4 6 4 2 5v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14"/></symbol>
+  <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6"/><path d="M9.1 9a3 3 0 1 1 4.4 2.65C12.5 12.2 12 12.6 12 14m0 2.9v.1"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6"/><path d="M12 11v5.5m0-9v.2"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3 9 3 0 9-1 13-9 17C4 18 3 14 3 5c3 0 6-1 9-3Z"/><path d="m8.5 11.8 2.4 2.5 4.8-5"/></symbol>
+  <symbol id="sound" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-14v18m4-14v10m4-12v14m4-9v4"/></symbol>
+  <symbol id="restore" viewBox="0 0 24 24"><path d="M3 5v5h5m-4.6 0a8.8 8.8 0 1 1 1.4 7M12 7.5V12l3.1 2"/></symbol>
+  <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 14v6h16v-6"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></symbol>
+</svg>
+<header><div class="wrap top">
+  <div class="brand"><img src="mark.svg" width="38" height="38" alt="">耳机固件助手</div>
+  <nav>
+    <button class="text" data-dialog="guide"><svg><use href="#book"/></svg>使用指南</button>
+    <a class="git" href="https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone" target="_blank" rel="noreferrer" aria-label="在 GitHub 查看原项目">
+      <svg viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true"><path d="M12 .7A11.5 11.5 0 0 0 8.36 23.1c.58.1.78-.25.78-.55v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.32-1.28-1.67-1.28-1.67-1.05-.72.08-.71.08-.71 1.16.08 1.76 1.19 1.76 1.19 1.03 1.75 2.69 1.25 3.35.95.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.27-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.3-.51-1.47.12-3.06 0 0 .97-.31 3.16 1.18 1.83-.5 3.91-.5 5.75 0 2.19-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.06.74.81 1.19 1.84 1.19 3.1 0 4.43-2.69 5.4-5.25 5.69.42.36.78 1.06.78 2.14v3.15c0 .3.21.66.79.55A11.5 11.5 0 0 0 12 .7Z"/></svg>
+    </a>
+  </nav>
+</div></header>
+<main class="wrap">
+  <section class="hero" aria-labelledby="title">
+    <div class="art" aria-hidden="true">
+      <div class="orbit"></div><div class="orbit b"></div><div class="orbit c"></div>
+      <img src="pro3.png" alt="" fetchpriority="high" width="1536" height="1024">
+    </div>
+    <div class="copy">
+      <div class="badge" id="badge" role="status">未连接</div>
+      <h1 id="title">连接你的 Pro 3</h1>
+      <p id="instruction">先在电脑或安卓手机上用蓝牙连接双耳，网页将只读检查型号、版本和电量。</p>
+      <details class="duration" id="duration">
+        <summary><svg aria-hidden="true"><use href="#clock"/></svg><span id="durationLabel">快速刷写约 10–15 分钟</span><svg aria-hidden="true"><use href="#down"/></svg></summary>
+        <p id="durationInfo">选好固件后，网页会先备份双耳，再请你确认写入和安装。预计用时包含备份、写入、重启和复核，实际时间会受蓝牙连接影响。</p>
+      </details>
+      <div class="actions">
+        <button id="connect" class="primary" disabled><svg><use href="#bt"/></svg><span>连接耳机</span></button>
+        <button class="secondary" id="reuse" hidden>连接已授权耳机</button>
+        <button class="text" id="cancelRead" hidden>取消连接</button>
+        <button class="text" data-dialog="trouble" id="help">连接遇到问题？</button>
+      </div>
+    </div>
+  </section>
+  <noscript>请在支持 JavaScript 和蓝牙串口的 Android Chrome 中打开。</noscript>
+  <div id="notice" role="status" hidden></div>
+  <section id="diagnosis" class="panel diagnosis" aria-label="本次操作" hidden></section>
+  <section id="preflight" hidden class="panel" aria-labelledby="identity">
+    <div class="row"><h2 id="identity">当前耳机</h2><strong id="access"></strong></div>
+    <details><summary>查看设备信息<svg><use href="#down"/></svg></summary>
+      <dl>
+        <div><dt>型号标识</dt><dd id="model"></dd></div>
+        <div><dt>固件版本</dt><dd id="version"></dd></div>
+        <div><dt>构建时间</dt><dd id="build"></dd></div>
+        <div><dt>启动程序与 DSP</dt><dd id="hardware"></dd></div>
+      </dl>
+      <p>已读取双耳信息，安装前还会自动备份并核对配置。</p>
+      <small>双耳主控 SHA-256</small><code id="deviceHash"></code>
+      <p id="states"></p>
+    </details>
+    <div id="backupActions" class="actions"><button class="secondary" id="backupOnly"><svg><use href="#save"/></svg>只备份当前固件</button>
+      <span id="backupNote">双耳各 8 MiB · 仅保存在本机</span></div>
+  </section>
+  <section class="chooser" aria-labelledby="choices">
+    <div class="heading">
+      <h2 id="choices">选择固件</h2>
+      <button class="text" data-dialog="versions"><svg><use href="#info"/></svg>版本说明</button>
+    </div>
+    <div class="cards" role="radiogroup" aria-labelledby="choices">
+      <label class="card">
+        <input type="radio" name="target" value="upgrade">
+        <span class="tile"><svg><use href="#sound"/></svg></span>
+        <span class="cardtext"><strong>iPhone 原生控制版</strong>
+        <span class="desc">在 iPhone 设置中切换降噪与通透模式，同步耳机柄的操作。</span>
+        <span class="meta">V310.1.865.11 <span>修改版</span></span></span>
+      </label>
+      <label class="card original">
+        <input type="radio" name="target" value="rollback">
+        <span class="tile"><svg><use href="#restore"/></svg></span>
+        <span class="cardtext"><strong>原版固件</strong>
+        <span class="desc">恢复原始主控程序。保留配对、校准和设备信息上报设置。</span>
+        <span class="meta">V310.1.865.11 <span>回退版</span></span></span>
+      </label>
+    </div>
+    <div id="task" hidden>
+      <div class="row"><strong id="step" role="status"></strong><button id="clear" class="text">暂不刷写</button></div>
+      <p id="detail"></p>
+      <progress max="100" value="0" aria-labelledby="step" hidden></progress>
+      <p id="elapsed" hidden></p>
+      <div class="actions">
+        <button class="secondary" id="download" hidden><svg><use href="#save"/></svg>保存双耳备份</button>
+        <button class="primary" id="next" hidden></button>
+      </div>
+    </div>
+  </section>
+  <section class="panel" id="restoreBox" aria-labelledby="restoreTitle">
+    <div>
+      <h2 id="restoreTitle">从备份恢复主控</h2>
+      <p>仅接受本页为这副耳机导出的双耳 ZIP。用它核对设备、确定目标版本。安装始终使用本站已验证的成品包，不会把 ZIP 写入耳机。</p>
+    </div>
+    <input id="archiveFile" type="file" accept=".zip,application/zip" hidden>
+    <button class="secondary" id="pickArchive"><svg><use href="#restore"/></svg>选择备份 ZIP</button>
+    <p role="status" id="fileStatus" hidden></p>
+  </section>
+  <section class="notes">
+    <h2>刷写须知</h2>
+    <div class="panel">
+      <details><summary><svg><use href="#question"/></svg>刷写失败怎么办？<svg><use href="#down"/></svg></summary><p>网页会先停止操作。如需协助，留下微信号、手机号或邮箱，点“上传排障包”，等待开发者联系即可。无需发送文件、截图或编号。若安装结果尚未确认，请勿重复提交。</p></details>
+      <details><summary><svg><use href="#clock"/></svg>双耳刷一次要多久？<svg><use href="#down"/></svg></summary>
+      <p>快速刷写约 10–15 分钟，包含备份、写入、安装、重启和复核。通过预检后，选择想安装的固件即可，网页会自动处理备份和传输。</p>
+      <p>同一副样机在 Windows 蓝牙连接下，双耳备份约 2–3 分钟，写入暂存区并校验花了 77–78 秒。实际时间取决于耳机和连接情况。请暂停播放、结束通话并保持亮屏，写入时不要刷新网页或断开蓝牙。</p></details>
+      <details><summary><svg><use href="#shield"/></svg>快速刷写会保留完整备份吗？<svg><use href="#down"/></svg></summary>
+      <p>会。每耳完整保存 8 MiB。耳机逐区计算 SHA-256，网页只在校验一致时省去空白数据和两耳相同程序的重复传输。配对和校准数据仍分耳读取。备份过程不使用旧 ZIP 或下载的安装包。</p>
+      <p>进度按已处理的数据量计算，可能跳跃。遇到非空区域会补读。校验失败或耳机拒绝写入时会停止，不会自动换用其他方式重试。</p></details>
+      <details><summary><svg><use href="#info"/></svg>刷完后，iPhone 怎么重新配对？<svg><use href="#down"/></svg></summary>
+      <p>先确认两耳实际运行的版本都正确，再断开刷机端。暂存、安装或重启期间不要取消配对。iPhone 此前配对过这副耳机时，在“设置”中打开“蓝牙”，点目标耳机右侧的资料按钮，选“忽略此设备”，再点“忽略设备”确认。首次配对可跳过此步。按耳机说明进入配对模式，再在 iPhone 蓝牙列表中点选它。</p>
+      <p>戴好两耳后再试降噪和通透。原案例还单独开启了设备信息上报，网页不会开启这项配置。仅因缺少弹窗或充电仓电量不常显，请勿重复刷写。完整验收步骤见“使用指南”。</p></details>
+      <details><summary><svg><use href="#info"/></svg>支持哪些耳机和手机？<svg><use href="#down"/></svg></summary>
+      <p>适用于第三方 AB1571AM Pro 3 的 A3065 配置。相同型号、平台和分区的其他固件通过只读检查后可备份。目标主控限已适配的 2026/10/12 15:44:12 构建。苹果原装 AirPods 和 Pro 2 不适用。请用支持蓝牙串口的桌面 Chrome 或安卓 Chrome 138 及以上版本。iPhone 浏览器无法直接刷写。</p></details>
+      <details><summary><svg><use href="#restore"/></svg>版本不同，能否从备份恢复？<svg><use href="#down"/></svg></summary>
+      <p>允许当前固件与参考版本不同。两耳标识、平台、分区、启动程序、DSP 和关键配置必须符合要求。只安装本站提供的两份固定成品包，不会改写你的备份来生成固件。跨版本安装仅通过离线验证，不能保证能刷回其他版本。任意 BIN 和其他耳机的 ZIP 都不能安装。</p></details>
+      <details><summary><svg><use href="#question"/></svg>刷写前需要准备什么？<svg><use href="#down"/></svg></summary>
+      <p>两耳均需至少 60% 电量。请暂停播放、关闭其他耳机管理应用，保持双耳在仓外，靠近电脑或手机，页面始终在前台。请留足时间，写入中断可能导致耳机无法使用，没有经过验证的救砖方案。</p></details>
+      <details><summary><svg><use href="#shield"/></svg>备份和固件如何处理？<svg><use href="#down"/></svg></summary>
+      <p>网页在本机读取两份各 8 MiB 的备份，对比设备返回的主控哈希。安装时只下载本站固定成品包，另外校验启动程序、DSP 和配置。ZIP 含配对与校准数据，请妥善保存，切勿分享。仅在你点击“上传排障包”后，才会提交你填写的联系方式和本次故障步骤、浏览器类型和主版本、切后台情况、双耳型号、版本、电量、程序校验值与差异位置、配置检查结果、双耳配对状态、蓝牙指令编号和响应状态、写入进度。只有另行勾选，才会附上已核验的完整程序固件（启动程序、音频程序和主控程序），其中可能含厂商写入的标识。不会上传整机备份、设备配对密钥、校准区或手机的配对列表。仅用于本次排障，保留 7 天。浏览器不保存联系方式。</p></details>
+      <details><summary><svg><use href="#question"/></svg>页面意外关闭，应该怎么办？<svg><use href="#down"/></svg></summary>
+      <p>点过确认安装，或不确定是否提交时，请勿重复安装。等耳机重新连接，先核实两耳实际运行的版本。若尚未提交，仅当两耳已回到空闲状态、重新完整备份后查到暂存包都与同一成品包完全相同，才有“复核已有暂存”选项。它会再次校验，不重复写数据页。只写完一部分、两耳不同步或提示异常时，请停止操作并保留现场信息。</p></details>
+    </div>
+  </section>
+  <footer><svg><use href="#shield"/></svg>备份留在本机，排障包仅在你同意后上传</footer>
+</main>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">使用指南</h2>
+  <p><strong>快速刷写约 10–15 分钟。</strong>选好目标固件后，网页会自动备份和校验。请先保存备份，再确认写入，最后单独确认安装。视频省略了等待过程。</p>
+  <section class="tutorial" aria-labelledby="movieTitle">
+    <div class="row">
+      <h3 id="movieTitle">双耳刷写与 iPhone 验收</h3>
+      <div class="formats" role="group" aria-label="视频方向">
+        <button id="wide" aria-pressed="true">横屏</button>
+        <button id="tall" aria-pressed="false">竖屏</button>
+      </div>
+    </div>
+    <video id="walkthrough" controls playsinline preload="none" aria-label="Pro 3 备份与刷写操作视频，中文旁白与字幕"></video>
+    <div class="row">
+      <span>3 分 14 秒 · 中文解说与字幕</span>
+      <a id="saveMovie" download>下载视频</a>
+    </div>
+    <div class="guideChapters" role="group" aria-label="跳转到视频章节">
+      <button data-chapter="0">00:00 从头看</button>
+      <button data-chapter="117.4">01:57 刷后复核</button>
+      <button data-chapter="126.56">02:06 忽略并重新配对</button>
+      <button data-chapter="151.16">02:31 佩戴验收</button>
+      <button data-chapter="169.24">02:49 弹窗和仓电量</button>
+    </div>
+    <p id="videoError" hidden>视频暂时无法播放，请下载后观看，或参照下面的操作步骤。</p>
+  </section>
+  <h3>操作步骤</h3>
+  <ol>
+    <li><strong>连接双耳</strong><p>在电脑或安卓手机的蓝牙设置里配对，再用 Chrome 打开本页。点“连接耳机”，从系统列表中选择自己的耳机。已经授权过的单一设备可以直接重连。</p></li>
+    <li><strong>预检并选择</strong><p>核对型号、固件版本和电量。想留档就点“只备份当前固件”。想安装时再选择目标版本，两种固件靠主控哈希区分。</p></li>
+    <li><strong>备份并校验</strong><p>点“备份并检查”，保持亮屏，完成后保存双耳 ZIP 并确认已下载。若要恢复之前的版本，请在“从备份恢复主控”里选择这副耳机的旧 ZIP，核对目标。不要解压、修改或分享备份。</p></li>
+    <li><strong>暂存并确认</strong><p>暂停播放并结束通话，全程保持网页在前台。确认风险后写入双耳暂存区，校验通过后单独确认安装。等耳机重启，再重新连接并复核双耳。</p></li>
+  </ol>
+  <h3>刷完修改版后，回到 iPhone</h3>
+  <p><strong>只在两耳重启并通过网页复核后操作。</strong>先断开刷机端。写入期间不要把耳机放回仓里，也不要在手机上取消配对。</p>
+  <ol>
+    <li><strong>忽略旧配对。</strong>在“设置”里打开“蓝牙”，核对耳机名称，点右侧的资料按钮，选择“忽略此设备”，再点“忽略设备”确认。取消配对可能影响同一 Apple 账户的其他设备。首次配对请直接看下一步。</li>
+    <li><strong>重新配对。</strong>按耳机说明进入配对模式，在 iPhone 蓝牙列表中重新点选耳机。原案例只断开再连接，图片和弹窗没有恢复。</li>
+    <li><strong>佩戴验收。</strong>戴好两只耳机，在蓝牙详情页切换降噪和通透，听环境声是否变化。长按耳机柄切换，检查手机选项是否同步。耳机还在仓里时选项可能回跳。</li>
+    <li><strong>分别检查图片、卡片和弹窗。</strong>查看顶部图片和电量，再开盒靠近手机观察弹窗。原案例还单独开启了设备信息上报（FB00）。网页只刷主控，保留原配置，不保证重配就有弹窗。</li>
+  </ol>
+  <p>样机仓电量多在取出耳机或配对时出现，持续显示仍未解决。不能仅凭卡片缺失、开关回跳或仓电量不常显判定刷写失败。不要反复提交安装。其他功能如空间音频、心率和精确查找，仍需单独验证。</p>
+  <p class="warning">实验功能，仅在一副第三方耳机上实测。早期测试曾遇网页连接中断。后续通过 Windows 蓝牙完成回退和恢复，两耳主控均已逐页读回。其他手机、浏览器和固件的表现可能不同。刷写中断可能使耳机无法使用，备份不能保证救砖。</p>
+</dialog>
+<dialog id="trouble" aria-labelledby="helpTitle">
+  <h2 id="helpTitle">连接帮助</h2>
+  <h3>用电脑或安卓 Chrome 打开</h3>
+  <p>建议使用最新版 Chrome（安卓至少 138）。iPhone 浏览器和部分内置浏览器没有提供所需的经典蓝牙串口。一个耳机串口同一时间只能由一个页面或程序使用，请先断开其他页面里的连接。</p>
+  <button class="secondary" id="copyLink">复制网页链接</button>
+  <h3>列表里找不到耳机</h3>
+  <p>先打开手机蓝牙并在系统中完成配对，再打开 Chrome。将两耳取出，关闭其他管理应用，检查 Chrome 的“附近的设备”权限。确认手机连的是目标耳机。</p>
+  <h3>读不到另一耳或版本不符</h3>
+  <p>检查双耳电量，等待两耳互联。名称相同的耳机可能具有不同硬件和固件。如果仍不匹配，请保持原状。</p>
+  <p class="warning">如已开始写入后连接丢失，请停止操作。提交后只做重连复核，不要重复提交。</p>
+</dialog>
+<dialog id="versions" aria-labelledby="versionTitle">
+  <h2 id="versionTitle">版本说明</h2>
+  <p>两个选项均为 V310.1.865.11 的固定成品包。网页从本站原样下载，分别校验整包与其中的主控。包内含参考设备的出厂标识字段，不包含两耳的完整配置区。名称和版本号相同也可能不兼容。</p>
+  <h3>iPhone 原生控制版</h3><p>在此前一副样机上，佩戴后可用 iPhone 切换降噪和通透，耳机柄操作也能同步。网页不修改设备信息上报设置，不保证出现配对弹窗或持续显示充电仓电量。</p>
+  <small>升级包 SHA-256</small><code id="uHash"></code>
+  <h3>原版固件</h3><p>仅供已刷上述修改版的双耳回退。恢复原版主控，保留 FB00 等设置。已在一副参考耳机上读回确认。</p>
+  <small>回退包 SHA-256</small><code id="rHash"></code>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle"></h2>
+  <p id="confirmText"></p>
+  <p class="warning">操作中断可能使耳机无法使用，备份不能保证救砖。请勿将耳机放回充电仓、关屏或切换应用。</p>
+  <label class="check"><input type="checkbox" id="understand"><span id="consent"></span></label>
+  <div class="actions"><button id="cancel" class="secondary">取消</button><button id="approve" class="primary" disabled></button></div>
+</dialog>
+</body></html>

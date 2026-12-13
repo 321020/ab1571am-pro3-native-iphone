@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8fc">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; connect-src https://www.helious.xyz/pro3/api/report https://www.helious.xyz/pro3/api/firmware; object-src 'none'">
+  <title>双耳自助排障 · Pro 3</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="diagnosis.css?v=12">
+  <script type="module" src="check.mjs"></script>
+</head>
+<body class="checkpage">
+<header><div class="wrap top">
+  <div class="brand"><img src="mark.svg" width="36" height="36" alt="">耳机固件助手</div>
+  <a class="backlink" href="./">返回主页面</a>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div class="hint">PRO 3　/　只读检测</div>
+    <h1>双耳自助排障</h1>
+    <p>这里可以核对以前的备份，或只读检查双耳。正常刷机无需执行此步骤。</p>
+  </div>
+  <div class="ways">
+    <section class="panel option main">
+      <h2>已有备份</h2>
+      <p>选择刷机页保存的原始双耳 ZIP。无需连接耳机，不用解压，文件留在本机。</p>
+      <input id="file" type="file" accept=".zip,application/zip" hidden>
+      <button type="button" class="primary" id="choose">选择备份 ZIP</button>
+    </section>
+    <section class="panel option">
+      <h2>备份中途停止</h2>
+      <p id="liveHint">关闭其他占用耳机的页面，在电脑或安卓 Chrome 中读取两耳状态和配置区。</p>
+      <button type="button" class="secondary" id="inspect">只读检查耳机</button>
+    </section>
+  </div>
+  <noscript>请启用 JavaScript 后重新打开本页。</noscript>
+  <div class="row"><p id="checkStatus" role="status"></p><button id="stop" hidden>停止检查</button></div>
+  <progress id="meter" value="0" max="100" aria-label="只读检测进度" hidden></progress>
+  <section id="diagnosis" aria-label="排障结果" class="panel diagnosis" hidden></section>
+  <div class="supportNote panel">
+    <details><summary>之前刷机失败了怎么办？</summary><p>新版刷机页遇到问题会自动整理排障包。留下联系方式并上传排障包即可，不需要再次检测或发送编号。此页仅供自愿核对以前保存的备份。</p></details>
+    <details><summary>如何联系我？</summary><p>如需协助，可在故障弹窗中填写微信号、手机号或邮箱。提交后等待开发者联系即可。排障包内有双耳配对状态。固件附件另行勾选，整份 ZIP 和配对密钥留在本机。联系方式和排障资料仅用于本次排障，保留 7 天。若此前已经确认安装，请勿重复提交。</p></details>
+  </div>
+  <footer>排障页只读，不会写入耳机或改动备份。</footer>
+</main>
+</body></html>

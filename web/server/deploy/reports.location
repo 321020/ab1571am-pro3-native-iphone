@@ -1,0 +1,22 @@
+location = /pro3/api/report {
+        if ($args != "") { return 400; }
+        if ($request_method !~ ^(POST|OPTIONS)$) { return 405; }
+        access_log off;
+        client_max_body_size 8192;
+        client_body_buffer_size 12k;
+        client_body_timeout 8s;
+        limit_req zone=pro3_reports burst=8 nodelay;
+        limit_req zone=pro3_reports_total burst=20 nodelay;
+        limit_req_status 429;
+        proxy_pass_request_headers off;
+        proxy_set_header Host localhost;
+        proxy_set_header Content-Type $content_type;
+        proxy_set_header Content-Encoding $http_content_encoding;
+        proxy_set_header Origin $http_origin;
+        proxy_set_header Access-Control-Request-Method $http_access_control_request_method;
+        proxy_next_upstream off;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 7s;
+        proxy_pass http://unix:/run/pro3diag.sock:/pro3/api/report;
+    }
+    location ^~ /pro3/api/ { return 404; }

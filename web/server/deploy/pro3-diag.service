@@ -1,0 +1,32 @@
+[Unit]
+Description=Pro 3 diagnostic evidence intake
+Requires=pro3-diag.socket
+After=pro3-diag.socket
+[Service]
+Type=simple
+DynamicUser=yes
+User=pro3diag
+StateDirectory=pro3diag
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/local/sbin/pro3-diag serve
+Environment=GOMAXPROCS=2
+Restart=on-failure
+RestartSec=4
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+LimitNOFILE=256
+TasksMax=32
+MemoryMax=64M
+[Install]
+WantedBy=multi-user.target
