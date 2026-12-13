@@ -21,6 +21,10 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
     public var isRechecking: Bool { installation?.alreadyStaged == true }
     public var usesActive: Bool { installation?.fast == true }
     public var target: Firmware? { installation?.target }
+    public var featureAdvice: String? {
+        guard step == .prepared, target == .native, let snapshot else { return nil }
+        return FeaturePreferences.advice(snapshot.features)
+    }
     private let wire: Wire
     private var snapshot: Snapshot?
     private var installation: Installation?
@@ -156,7 +160,7 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
             try current.eligible(for: target)
             try require(current.sameAs(before), "连接耳、硬件或固件已变化。")
             try await matchLive(plan.bindings, current.peer)
-            _ = try await wire.continuity(current, samples: snapshot.samples)
+            _ = try await wire.continuity(current, expected: snapshot.continuity)
             try checkLive()
             step = .writing
             try await wire.programPair(plan, source: current, foreground: foreground, progress: progress)

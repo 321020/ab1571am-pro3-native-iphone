@@ -37,7 +37,7 @@ export async function capturePrograms(images,r){
   if(block.size!==expected)return
   const match=signature(r)
   return report=>{
-    if(report.web===12&&report.zip&&report.model===MODEL&&report.source===r.source&&
+    if(report.web===13&&report.zip&&report.model===MODEL&&report.source===r.source&&
        report.source!=='live'&&signature(report)===match)approved.set(report,{block,match})
   }
 }

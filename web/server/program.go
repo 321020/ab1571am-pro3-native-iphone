@@ -31,25 +31,36 @@ const suffix = ".program"
 const uploadPrefix = 64
 
 type Extra struct {
-	Consent    string    `json:"consent"`
-	Connection string    `json:"connection"`
-	Routes     int       `json:"routes"`
-	Relation   [2]string `json:"relation"`
-	Retired    [2][2]int `json:"retired"`
-	Match      string    `json:"match"`
+	Consent    string     `json:"consent"`
+	Connection string     `json:"connection"`
+	Routes     int        `json:"routes"`
+	Relation   [2]string  `json:"relation"`
+	Retired    [2][2]int  `json:"retired"`
+	Match      string     `json:"match"`
+	Info       *[2]string `json:"info,omitempty"`
 }
 
 func (p Report) wantsProgram() bool {
-	return p.Web == 12 && p.Extra != nil && p.Extra.Consent == "program-v1"
+	return in(p.Web, 12, 13) && p.Extra != nil && p.Extra.Consent == "program-v1"
 }
 func (p Report) validExtra() bool {
 	if p.Web < 12 {
 		return p.Extra == nil
 	}
 	e := p.Extra
-	if p.Web != 12 || e == nil || !one(e.Consent, "none program-v1") || !one(e.Connection, "- picker reuse") ||
+	if !in(p.Web, 12, 13) || e == nil || !one(e.Consent, "none program-v1") || !one(e.Connection, "- picker reuse") ||
 		!in(e.Routes, -1, 2) || !one(e.Match, "- ordered swapped same changed") {
 		return false
+	}
+	if (p.Web == 13) != (e.Info != nil) {
+		return false
+	}
+	if e.Info != nil {
+		for _, bits := range *e.Info {
+			if bits != "-" && (len(bits) != 8 || strings.Trim(bits, "01") != "") {
+				return false
+			}
+		}
 	}
 	for i, x := range e.Relation {
 		if !one(x, "- same different") {

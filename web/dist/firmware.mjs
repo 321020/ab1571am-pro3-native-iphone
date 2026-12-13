@@ -69,11 +69,16 @@ function readName(field,ear,pos) {
 
 export const MODEL = 'A3065'
 
-const gates=['FC04','FB03','FB00']
-function checkSettings(data, requireRecipe = true, observe, ear=-1, stats) {
+// Functional preferences are observations, never installation requirements.
+// Keep only presence/size checks for the companion metadata fields. The
+// format allows variable length values up to the firmware's read capacity.
+const preferences=['FC04','FB03','FB00']
+const infoKeys=['FB00','FB01','FB17','FB18','FB02','FB07','FB19','FB24']
+const infoCapacity=[1,12,18,18,5,10,8,2]
+function checkSettings(data, observe, ear=-1, stats) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   const word = i => view.getUint16(i, true)
-  const seen = new Set(), flags = new Map(), pairFields = new Map()
+  const seen = new Set(), pairFields = new Map()
   let model
   for (let base = 0; base < data.length; base += SECTOR) {
     insist(view.getUint32(base) === 0x4e56444d && data[base + 10] === 1, 'NVDM 配置区版本或格式异常。','nvdm-header',ear,base)
@@ -90,10 +95,10 @@ function checkSettings(data, requireRecipe = true, observe, ear=-1, stats) {
       insist(checksum(data.subarray(i + 1, start), data.subarray(start, valueStart),
         data.subarray(valueStart, end)) === word(end), '配置记录校验失败。','nvdm-crc',ear,i)
       if(stats && data[i]!==0xfc && keySize===5 && data[valueStart-1]===0){
-        // Count only inactive recipe and binding entries. Never use
+        // Count only inactive preference and binding entries. Never use
         // old values as active ones, or expose any other record's name/value.
         const name=String.fromCharCode(...data.subarray(keyStart,valueStart-1)).toUpperCase()
-        const k=gates.indexOf(name)
+        const k=preferences.indexOf(name)
         if(name==='F33E'||name==='F33F')stats.retired[name==='F33E'?0:1]++
         if(k>=0)stats.old[k]++
       }
@@ -101,9 +106,16 @@ function checkSettings(data, requireRecipe = true, observe, ear=-1, stats) {
         const group = readName(data.subarray(start, keyStart),ear,i)
         const key = readName(data.subarray(keyStart, valueStart),ear,i).toUpperCase()
         const id = group + '\0' + key
-        insist(!seen.has(id), '配置记录重复，无法确认当前值。','nvdm-duplicate',ear,i,gates.indexOf(key))
+        insist(!seen.has(id), '配置记录重复，无法确认当前值。','nvdm-duplicate',ear,i,preferences.indexOf(key))
         seen.add(id)
-        if (observe && ['FC04', 'FB03', 'FB00'].includes(key)) {
+        if(stats){
+          const idx=infoKeys.indexOf(key)
+          if(idx>=0){
+            const usable=valueSize>0 && valueSize<=infoCapacity[idx]
+            stats.info[idx]=stats.info[idx]===null&&usable?'1':'0'
+          }
+        }
+        if (observe && preferences.includes(key)) {
           observe(key, valueSize === 1 ? data[valueStart] : null, i)
         }
         if (key === 'FB02') {
@@ -114,17 +126,11 @@ function checkSettings(data, requireRecipe = true, observe, ear=-1, stats) {
           insist(!pairFields.has(key),'双耳识别记录不唯一。','nvdm-binding',ear,i)
           pairFields.set(key,data.slice(valueStart,end))
         }
-        if (requireRecipe && ['FC04', 'FB03', 'FB00'].includes(key)) {
-          insist(valueSize === 1 && !flags.has(key), '关键配置记录不唯一或长度异常。','nvdm-key',ear,i,gates.indexOf(key))
-          flags.set(key, data[valueStart])
-        }
       }
       i = end + 2
     }
   }
   insist(model === MODEL, '备份中的型号标识与目标 Pro 3 不匹配。','nvdm-model',ear)
-  if (requireRecipe) insist(flags.get('FC04') === 0 && flags.get('FB03') === 1 &&
-    [0, 1].includes(flags.get('FB00')), '关键配置缺失或与已验证的设备不符。','nvdm-gate',ear)
   return [pairFields.get('F33E'), pairFields.get('F33F')]
 }
 
@@ -132,14 +138,13 @@ function checkSettings(data, requireRecipe = true, observe, ear=-1, stats) {
 // Do not expose names, full records, codes for paired devices or raw per-ear IDs.
 export async function inspectConfigPair(areas,summary) {
   check(areas.length===2 && areas.every(a=>a instanceof Uint8Array && a.length===65536),'双耳配置区不完整。')
-  const keys=['FC04','FB03','FB00']
-  const flags=[], offsets=[], proofs=[]
+  const flags=[], offsets=[], proofs=[], info=[]
   let firstFields, relation=['-','-']
   for(const [ear,area] of areas.entries()) {
-    const stats={active:0,old:[0,0,0],retired:[0,0]}
+    const stats={active:0,old:[0,0,0],retired:[0,0],info:Array(8).fill(null)}
     const row=['--','--','--'], where=[-1,-1,-1]
-    const fields=checkSettings(area,false,(key,value,pos)=>{
-      const i=keys.indexOf(key)
+    const fields=checkSettings(area,(key,value,pos)=>{
+      const i=preferences.indexOf(key)
       row[i]=row[i]!=='--'?'++':value===null?'!!':value.toString(16).padStart(2,'0').toUpperCase()
       where[i]=pos
     },ear,stats)
@@ -151,6 +156,7 @@ export async function inspectConfigPair(areas,summary) {
       if(stats.identity[i]!==4||a?.length!==16||a.every(v=>v===0)||a.every(v=>v===255))return '-'
       return f.every((x,j)=>x===a[j])?'same':'different'
     })
+    info.push(stats.info.map(bit=>bit??'0').join(''))
     summary?.(ear,stats)
     flags.push(row)
     offsets.push(where)
@@ -159,7 +165,7 @@ export async function inspectConfigPair(areas,summary) {
   const bindings=proofs.includes(null)?'missing':proofs[0]===proofs[1]?'same':'distinct'
   const [a,b]=areas.map(x=>x.subarray(0x8300,0x8400))
   const sample=!a.every((v,i)=>v===b[i])?'different':a.every(v=>v===255)?'ff':a.every(v=>!v)?'zero':'equal'
-  return {flags, offsets, bindings, sample, relation}
+  return {flags, offsets, bindings, sample, relation, info}
 }
 
 // These opaque records distinguished the two physical buds in both captures.
@@ -174,7 +180,7 @@ export async function backupBindings(images) {
 }
 export async function configBindings(areas) {
   check(areas.length===2 && areas.every(b=>b instanceof Uint8Array && b.length===65536),'双耳配置区不完整。')
-  const proofs=await Promise.all(areas.map((b,i)=>bindingHash(checkSettings(b,false,undefined,i))))
+  const proofs=await Promise.all(areas.map((b,i)=>bindingHash(checkSettings(b,undefined,i))))
   check(proofs.length===2 && proofs[0]!==proofs[1], '备份缺少不同的双耳识别记录。')
   return proofs
 }
@@ -185,7 +191,7 @@ export async function verifySnapshot(images, expectedHash) {
   for (const [ear,bytes] of images.entries()) {
     check(bytes instanceof Uint8Array && bytes.length===FLASH_SIZE,'未收到完整的 8 MiB 镜像。')
     checkLayout(bytes,ear)
-    checkSettings(bytes.subarray(0x7f0000),false,undefined,ear)
+    checkSettings(bytes.subarray(0x7f0000),undefined,ear)
     insist(await sha256(bytes.subarray(MCU_START,MCU_START+MCU_SIZE))===expectedHash,
       '备份与耳机上实际运行的主控不一致。','snapshot-mcu',ear,MCU_START)
   }
@@ -254,7 +260,7 @@ export async function verifyHardware(images,expectedHash) {
     const ear=i===0?'连接耳':'另一耳'
     check(await sha256(data.subarray(0x3000,0x13000))===BOOT,ear+'的启动程序与实测版本不符。')
     check(await sha256(data.subarray(0x14000,MCU_START))===DSP,ear+'的 DSP 与实测版本不符。')
-    checkSettings(data.subarray(0x7f0000),true,undefined,i)
+    // verifySnapshot has already validated the NVDM structure and model.
   }
 }
 
@@ -287,6 +293,8 @@ export async function prepareRelease(images,source,profile,target,restore,onDown
   if(stored)
     check(source.state.every(n=>n===0xffff),'暂存区有数据且设备尚未回到空闲状态。')
   await verifyHardware(images,source.hash)
+  // Identity, hardware and integrity checks are independent of optional
+  // iPhone feature settings. Never copy any settings into the delivery.
   const current=await backupBindings(images)
   if(restore) {
     check(restore.target===target && restore.hash===dest.hash,'备份对应的版本不匹配。')

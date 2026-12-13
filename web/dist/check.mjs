@@ -3,6 +3,7 @@ import {identifyModel,readDiagnosticRegions} from './reader.mjs'
 import {connect} from './serial.mjs'
 import {inspect,checkHardware,backupEligible} from './fota.mjs'
 import {newReport} from './diagnostic.mjs'
+import {featureAdvice,reportFeatures} from './features.mjs'
 import {mountSupport} from './support.mjs'
 
 const $=id=>document.getElementById(id)
@@ -29,7 +30,7 @@ function finish(){
   $('choose').disabled=$('inspect').disabled=false
 }
 function result(report){
-  text(report.issue==='D000'?'只读检查完成，未写入耳机。安装前仍会自动检查。':
+  text(report.issue==='D000'?'只读检查完成，未写入耳机。'+featureAdvice(reportFeatures(report))+'功能设置仅供参考，安装前仍会复核双耳。':
     report.issue==='D101'?'未选择耳机。':'已停止检查，未写入耳机。')
   ui.show(report)
   $('diagnosis').scrollIntoView?.({block:'nearest'})

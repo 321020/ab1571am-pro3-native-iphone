@@ -85,9 +85,19 @@ for(const spec of [
   ['invalid-zip','offline','D303','archive-size']
 ]){
   const result=await simulate(...spec)
-  const {extra,...legacy}=result
-  outputs['web12-'+spec[0]+'.json']=result
+  const {extra,...legacy}=structuredClone(result)
+  const {info,...v12}=extra
+  outputs['web12-'+spec[0]+'.json']={...legacy,web:12,extra:v12}
   outputs['check-'+spec[0]+'.json']={...legacy,web:11}
+  // Reproduce old recipe failures only for legacy reports. For web 13,
+  // exercise a genuine downstream failure with the same preferences.
+  if(result.issue==='D301'){
+    result.issue='D304'
+    result.debug.cause={why:'http',ear:-1,at:-1,detail:503}
+    result.step='download'
+    result.trace.push({step:'download',s:result.seconds})
+  }
+  outputs['web13-'+spec[0]+'.json']=result
 }
 for(const spec of [
   ['good-zip','D000'],['good-live','D000'],['equal-main','D201'],['equal-live','D201'],

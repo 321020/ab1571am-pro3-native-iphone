@@ -321,6 +321,34 @@ final class TransferTests: XCTestCase {
         return (pair, restore)
     }
 
+    @MainActor func testPreferencesDoNotBlockAndIdenticalSamplesNeedOrderedProof() async throws {
+        let (link, _) = try fixture(.native)
+        var pair = try XCTUnwrap(link.archiveImages)
+        pair[0].replaceSubrange(0x7f0000..<Flash.size, with: syntheticSettings(11, [nil, 1, 1]))
+        pair[1].replaceSubrange(0x7f0000..<Flash.size, with: syntheticSettings(33, [1, 0, 0]))
+        link.archiveImages = pair
+        let session = EarbudSession(testLink: link, pause: { _ in })
+        let info = try await session.inspect()
+        XCTAssertTrue(info.fast)
+        let zip = try await session.backup()
+        XCTAssertTrue(try LocalArchive.decode(zip).images == pair)
+        XCTAssertEqual(try BackupReference.read(zip).target, .original)
+        try session.confirmExport(of: zip)
+        try await session.prepare(.native, package: XCTUnwrap(link.targetBytes))
+        XCTAssertTrue(try XCTUnwrap(session.featureAdvice).contains("差异"))
+        XCTAssertTrue(link.modes.isEmpty)
+        link.archiveImages = Array(pair.reversed())
+        do {
+            try await session.stage(confirmed: .native, foreground: { true })
+            XCTFail("reversed live identity should stop before staging")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("顺序"))
+        }
+        XCTAssertTrue(link.modes.isEmpty)
+        XCTAssertFalse(link.committed)
+        XCTAssertNil(session.featureAdvice)
+    }
+
     @MainActor private func prepared(_ pair: Pair, _ target: Firmware, _ restore: BackupReference) async throws
         -> EarbudSession
     {

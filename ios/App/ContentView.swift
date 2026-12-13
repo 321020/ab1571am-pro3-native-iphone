@@ -125,7 +125,9 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Label("双耳复核通过", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
                 Text(item.title + "已在两耳运行。")
-                if item == .native { Text("若之前配对过，请按使用指南重新配对。") }
+                if item == .native {
+                    Text("请戴好双耳，在 iPhone 蓝牙设置里测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。")
+                }
             }.panel()
         }
     }
@@ -338,6 +340,10 @@ struct ContentView: View {
                 Text(target.title).font(.headline)
                 Text(model.rechecking ? "已找到相同的完整暂存包，将重新核对，不重写数据页。" : "备份已保存，成品包校验通过。请先暂停播放并结束通话。")
                     .font(.subheadline).foregroundStyle(.secondary)
+                if let advice = model.featureAdvice {
+                    Label("iPhone 蓝牙控制 · 可继续安装", systemImage: "info.circle").font(.subheadline)
+                    Text(advice).font(.footnote).foregroundStyle(.secondary)
+                }
                 Button(model.rechecking ? "复核已有暂存" : "准备暂存") {
                     approval = Approval(item: target, commit: false)
                 }.primaryAction()

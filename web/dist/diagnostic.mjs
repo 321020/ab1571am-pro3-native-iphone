@@ -14,7 +14,7 @@ export const steps={
 }
 const pause='请保留备份，不要反复刷写或手动修改配置。'
 export const reasons={
-  D000:['未复现这两类异常','本次样本和三项配置符合参考条件。只读结果不代表可以安装，也不能排除上次发生过异常。'],
+  D000:['只读检查完成','原生控制由目标主控提供。弹窗和卡片仅供参考，安装前仍会复核两耳。'],
   D100:['当前浏览器不能连接耳机','请在电脑 Chrome 或安卓版 Chrome 138 及以上版本中打开。已有备份时也可直接检查 ZIP。'],
   D101:['没有选中耳机','在系统蓝牙中配对，检查浏览器附近设备权限，关闭占用耳机的其他页面。'],
   D102:['串口授权或连接失败','请在独立标签页中打开，检查系统授权，并关闭其他耳机管理程序。'],
@@ -30,8 +30,8 @@ export const reasons={
   D202:['备份期间数据或连接角色变化','本次未能保持稳定的双耳对应关系。保持耳机在仓外，先做只读检查。'],
   D203:['两份数据无法可靠区分','无法核对独立的双耳记录。请保持原状，不要继续安装。'],
   D204:['分区校验或读回不一致','没有得到可信的完整读回。请停止安装，不要使用未校验的数据。'],
-  D301:['关键配置不符合安装条件','请保留原始备份，勿自行改值或反复刷写。如需联系开发者，可留下联系方式并上传排障包。'],
-  D302:['配置记录缺失、重复或格式异常','记录无法按参考格式解析，不能判断实际功能是否已启用。'+pause],
+  D301:['旧版功能配置限制','当前版本仅提示功能差异。安装前仍会核验硬件、双耳身份和数据完整性。'],
+  D302:['配置记录重复、格式异常或校验失败','记录无法按参考格式解析，不能判断实际功能是否已启用。'+pause],
   D303:['备份文件未通过核验','请选择本站原样保存的双耳 ZIP，不要解压、编辑或重新压缩。'],
   D304:['安装包暂时无法下载','检查网络。已通过的备份仍可保存，未开始写入时可重新校验目标包。'],
   D305:['主控或目标版本不适用','请核对原版和修改版的区别。不同构建不能只凭名称或版本文字决定是否安装。'],
@@ -49,15 +49,13 @@ export function configFindings(r) {
      const v=ear.keys[k]
      if(v===unknown)continue
      const mismatch=k===2?!['00','01'].includes(v):v!==(k===0?'00':'01')
-     if(mismatch)issues.push(name+' '+key+' '+({'--':'未找到有效记录','!!':'长度异常','++':'重复'}[v]??('读到 '+v+'，不匹配')))
+     if(mismatch)issues.push(name+' '+key+' '+({'--':'未找到有效记录','!!':'长度异常','++':'重复'}[v]??('读到 '+v+'，仅供参考')))
    }
  }
  return issues
 }
 export function deviceIssue(r) {
  if([r.a,r.b].some(e=>e.boot!==unknown&&e.boot!==BOOT||e.dsp!==unknown&&e.dsp!==DSP))return 'D112'
- if([r.a,r.b].some(e=>e.keys.some(x=>x==='++'||x==='!!')))return 'D302'
- if(configFindings(r).length)return 'D301'
  if(['same','missing'].includes(r.binding))return 'D203'
  if(['ff','zero','equal'].includes(r.sample)&&r.binding!=='distinct')return 'D201'
  if(r.a.mcu!==unknown && ![ORIGINAL,PATCHED].includes(r.a.mcu))return 'D305'
@@ -115,7 +113,7 @@ export function newReport(source) {
  const browser=/Edg\//.test(ua)?'edge':/Chrome\//.test(ua)?'chrome':'other'
  const evidence=newEvidence()
  let attach
- const r={v:1,web:12,source,platform,browser,issue:'D499',step:'start',mode:'none',target:'none',percent:0,seconds:0,
+ const r={v:1,web:13,source,platform,browser,issue:'D499',step:'start',mode:'none',target:'none',percent:0,seconds:0,
   zip:false,model:'-',version:'-',build:'-',sdk:'-',sample:'-',binding:'-',command:'-',a:blankEar(),b:blankEar(),trace:[]}
  const start=performance.now()
  function tick(){r.seconds=Math.min(86400,Math.max(0,Math.floor((performance.now()-start)/1000)))}
@@ -148,12 +146,14 @@ export function newReport(source) {
   if(total>0)r.percent=Math.max(0,Math.min(100,Math.floor(100*done/total)))
  }
  async function areas(pair){
-  const {flags,offsets,bindings,sample,relation}=await inspectConfigPair(pair,(i,v)=>evidence.observe('config',i,v))
+  const {flags,offsets,bindings,sample,relation,info}=await inspectConfigPair(pair,(i,v)=>evidence.observe('config',i,v))
   for(const [i,e] of [r.a,r.b].entries()){
    e.keys=flags[i];e.offsets=offsets[i]
   }
   r.binding=bindings;r.sample=sample
   evidence.observe('relation',-1,relation)
+  evidence.observe('info',-1,info)
+  return {flags,info}
  }
  async function programs(images) {
   // Only walk the trusted MCU region of a pair that passed snapshot checks.

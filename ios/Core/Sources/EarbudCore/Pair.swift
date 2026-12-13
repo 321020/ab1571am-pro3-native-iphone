@@ -2,6 +2,13 @@ import Foundation
 
 public typealias OperationProgress = @MainActor (_ message: String, _ fraction: Double) -> Void
 
+// Only pinned fast captures can use identical samples. The unsorted
+// bindings must match both digest-checked images in their original order.
+struct PairContinuity: Equatable, Sendable {
+    let samples: [Data]
+    let ordered: [String]
+}
+
 struct PairProfile: Equatable {
     let sdk: String
     let build: String
@@ -134,7 +141,7 @@ extension Wire {
             hash: hash, bootMatches: boot, dspMatches: dsp, channel: state.channel, peer: p.peer)
     }
 
-    func binding(_ route: [UInt8]) async throws -> [String] {
+    private func orderedBinding(_ route: [UInt8]) async throws -> [String] {
         var proofs = [String]()
         for peer in [nil, Optional(route)] {
             var values = [[UInt8]]()
@@ -146,16 +153,28 @@ extension Wire {
             proofs.append(try Settings.bindingHash(values[0], values[1]))
         }
         try require(proofs[0] != proofs[1], "无法区分这两只耳机。")
+        return proofs
+    }
+
+    func binding(_ route: [UInt8]) async throws -> [String] {
+        let proofs = try await orderedBinding(route)
         return proofs.sorted()
     }
 
-    func continuity(_ inspection: Inspection, samples: [Data]? = nil) async throws -> [Data] {
+    func continuity(_ inspection: Inspection, expected: PairContinuity? = nil) async throws -> PairContinuity {
         let p = try await profile()
         try require(
             p.sdk == inspection.sdk && p.build == inspection.build && p.peer == inspection.peer,
             "耳机或连接角色发生变化。")
         let pair = [try await sample(nil), try await sample(p.peer)]
-        try require(pair[0] != pair[1] && (samples == nil || samples == pair), "两耳数据与初始连接不符。")
-        return pair
+        if let expected { try require(expected.samples == pair, "两耳数据与初始连接不符。") }
+        var ordered = [String]()
+        if pair[0] == pair[1] {
+            try require(inspection.fast, "两耳抽样相同，当前设备无法完成独立核验。")
+            ordered = try await orderedBinding(p.peer)
+        }
+        let proof = PairContinuity(samples: pair, ordered: ordered)
+        if let expected { try require(proof == expected, "两耳识别记录或连接顺序发生变化。") }
+        return proof
     }
 }

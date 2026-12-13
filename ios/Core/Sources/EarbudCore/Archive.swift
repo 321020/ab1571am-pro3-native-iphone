@@ -34,8 +34,8 @@ struct Snapshot: Sendable {
     let images: [Data]
     let coverage: [Coverage]?
     let bindings: [String]
-    let samples: [Data]
-    private let settingsOK: Bool
+    let continuity: PairContinuity
+    let features: [FeaturePreferences]
     let hash: String
 
     init(_ images: [Data], hash: String, coverage: [Coverage]?) throws {
@@ -47,12 +47,12 @@ struct Snapshot: Sendable {
             for (i, c) in coverage.enumerated() { try c.validate(i) }
         }
         var keys: [String] = []
-        var config = true
+        var observed = [FeaturePreferences]()
         for image in images {
             try Flash.validateLayout(image)
             let settings = try Settings(image)
             if let binding = settings.binding { keys.append(binding) }
-            config = config && settings.compatible
+            observed.append(settings.features)
             try require(digest(image.subdata(in: Flash.mcu)) == hash, "备份中的主控与设备不一致。")
         }
         try require(images[0] != images[1], "两耳镜像完全相同，无法确认两耳。")
@@ -60,14 +60,20 @@ struct Snapshot: Sendable {
         self.hash = hash
         self.coverage = coverage
         bindings = keys.sorted()
-        samples = images.map { $0.subdata(in: Flash.sample..<(Flash.sample + 256)) }
-        settingsOK = config
+        let samples = images.map { $0.subdata(in: Flash.sample..<(Flash.sample + 256)) }
+        continuity = PairContinuity(samples: samples, ordered: samples[0] == samples[1] ? keys : [])
+        features = observed
     }
 
     func checkHardware() throws {
         try require(
-            settingsOK && bindings.count == 2 && bindings[0] != bindings[1] && samples[0] != samples[1],
-            "无法核实两耳独立标识或关键配置。")
+            bindings.count == 2 && bindings[0] != bindings[1],
+            "无法核实两耳独立标识。")
+        if continuity.samples[0] == continuity.samples[1] {
+            try require(
+                coverage != nil && continuity.ordered.count == 2,
+                "两耳抽样相同，缺少可复核的双耳记录。")
+        }
         for image in images {
             try require(
                 digest(image.subdata(in: Flash.boot)) == Flash.bootHash

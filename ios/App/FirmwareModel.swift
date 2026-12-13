@@ -31,6 +31,7 @@ final class FirmwareModel: ObservableObject {
 
     var report: Report? { sample ? .sample : info?.report }
     var backupData: Data? { session?.archive }
+    var featureAdvice: String? { session?.featureAdvice }
     var rechecking: Bool { session?.isRechecking == true }
     var locked: Bool { [.writing, .staged, .commit].contains(phase) }
     var working: Bool { [.search, .check, .backup, .download, .writing, .commit].contains(phase) }

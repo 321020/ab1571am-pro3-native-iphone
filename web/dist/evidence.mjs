@@ -103,7 +103,7 @@ export function newEvidence() {
   const ua=globalThis.navigator?.userAgent??''
   const major=integer(Number(ua.match(/(?:Chrome|Edg)\/([0-9]{1,3})\./)?.[1]),999)
   // Link-level relationships only. No paired phone directory or reusable keys.
-  const extra={consent:'none',connection:'-',routes:-1,relation:['-','-'],retired:[[-1,-1],[-1,-1]],match:'-'}
+  const extra={consent:'none',connection:'-',routes:-1,relation:['-','-'],retired:[[-1,-1],[-1,-1]],match:'-',info:['-','-']}
   const d={major,hidden:false,backgrounds:0,backup:'-',review:false,knownPair:false,
     channel:-1,switched:-1,pass:-1,commit:'-',sent:[0,0],ack:[0,0],pages:[0,0],
     count:0,relayed:0,ignored:0,ears:[blank(),blank()],events:[]}
@@ -131,6 +131,7 @@ export function newEvidence() {
       case 'routes':extra.routes=integer(v,2);break
       case 'match':if(['ordered','swapped','same','changed'].includes(v))extra.match=v;break
       case 'relation':extra.relation=[0,1].map(j=>['same','different'].includes(v[j])?v[j]:'-');break
+      case 'info':extra.info=[0,1].map(j=>clean(v[j],/^[01]{8}$/));break
       case 'config':
         extra.retired[i]=[0,1].map(j=>integer(v.retired?.[j],2048))
         e.active=integer(v.active,16)

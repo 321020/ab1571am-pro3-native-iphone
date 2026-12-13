@@ -149,9 +149,38 @@ public struct Inspection: Sendable, Equatable {
     }
 }
 
+/// Local hints only. They never authorize a package, an identity or a write.
+struct FeaturePreferences: Equatable, Sendable {
+    let service: UInt8?
+    let proximity: UInt8?
+    let reporting: UInt8?
+    let groupComplete: Bool
+
+    static func advice(_ pair: [Self]) -> String {
+        guard pair.count == 2 else { return "暂时无法判断弹窗和卡片效果，安装会保留原设置。" }
+        let prefix = pair[0] != pair[1] ? "两耳功能设置有差异。" : pair[0].service != 0 ? "检测到不同的功能设置。" : ""
+        if pair.contains(where: { $0.reporting == 0 }) {
+            return prefix + "设备信息上报未全部开启，图片或连接卡片可能不显示。"
+        }
+        guard pair.allSatisfy({ $0.reporting == 1 && $0.groupComplete }) else {
+            return prefix + "设备信息配置未能完整确认，弹窗和卡片效果待实测。"
+        }
+        if pair.allSatisfy({ $0.proximity == 0 }) {
+            return prefix + "检测到近距离配对和设备信息上报设置，弹窗以 iPhone 实际显示为准。"
+        }
+        if pair.allSatisfy({ $0.proximity == 1 }) {
+            return prefix + "部分近距离配对提示可能不出现，连接后仍可能显示卡片。"
+        }
+        if pair.allSatisfy({ $0.proximity == 0 || $0.proximity == 2 }) {
+            return prefix + "近距离配对提示还取决于耳机的连接状态。"
+        }
+        return prefix + "弹窗和卡片以 iPhone 实际显示为准。"
+    }
+}
+
 struct Settings {
     let binding: String?
-    let compatible: Bool
+    let features: FeaturePreferences
 
     static func bindingHash(_ a: [UInt8], _ b: [UInt8]) throws -> String {
         try require(
@@ -165,6 +194,12 @@ struct Settings {
         let data = Array(image.suffix(65536))
         var seen = Set<String>()
         var keys = [String: [UInt8]]()
+        let limits = [
+            "FB00": 1, "FB01": 12, "FB17": 18, "FB18": 18, "FB02": 5, "FB07": 10,
+            "FB19": 8, "FB24": 2,
+        ]
+        var lengths = [String: Int]()
+        var values = [String: UInt8]()
         for sector in stride(from: 0, to: data.count, by: 4096) {
             try require(
                 data[sector..<(sector + 4)].elementsEqual("NVDM".utf8) && data[sector + 10] == 1, "配置区格式不匹配。")
@@ -199,7 +234,15 @@ struct Settings {
                     let key = try name(second, value).uppercased()
                     let unique = seen.insert(group + "\0" + key).inserted
                     try require(unique, "存在重复的设备配置记录。")
-                    if ["FB02", "FC04", "FB03", "FB00", "F33E", "F33F"].contains(key) {
+                    // Do not retain identifier fields from the info group. Only their
+                    // lengths and the three optional single-byte values are needed.
+                    if limits[key] != nil || key == "FC04" || key == "FB03" {
+                        lengths[key] = lengths[key] == nil ? end - value : -1
+                        if ["FC04", "FB03", "FB00"].contains(key) {
+                            values[key] = lengths[key] == 1 ? data[value] : nil
+                        }
+                    }
+                    if ["FB02", "F33E", "F33F"].contains(key) {
                         try require(keys[key] == nil, "设备配置记录不唯一。")
                         keys[key] = Array(data[value..<end])
                     }
@@ -213,6 +256,8 @@ struct Settings {
         } else {
             binding = nil
         }
-        compatible = keys["FC04"] == [0] && keys["FB03"] == [1] && (keys["FB00"] == [0] || keys["FB00"] == [1])
+        features = FeaturePreferences(
+            service: values["FC04"], proximity: values["FB03"], reporting: values["FB00"],
+            groupComplete: limits.allSatisfy { key, size in (1...size).contains(lengths[key] ?? 0) })
     }
 }

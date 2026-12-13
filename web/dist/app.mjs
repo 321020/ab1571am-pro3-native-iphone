@@ -5,6 +5,7 @@ import {inspect, eligible, backupEligible, supportsPackage, testedSource, stage,
 import {makeArchive,readArchive} from './archive.mjs'
 import {attachGuide} from './guide.mjs'
 import {newReport} from './diagnostic.mjs'
+import {featureAdvice} from './features.mjs'
 import {fault} from './evidence.mjs'
 import {mountSupport,userMessage} from './support.mjs'
 
@@ -19,7 +20,7 @@ const available = window.isSecureContext && window.top === window.self &&
 let phase='idle', choice='', link, peer, device, image, zip, samples, transaction
 let profile, authorized=false, snapshots, packageIssue='', restoreFrom=null
 let pending, oldPair, wake, readController, saved=false, operation='', busy=false, resumeStaged=false
-let timer, timing, confirmedPlan
+let timer, timing, confirmedPlan, liveFeatures
 const support=mountSupport()
 let log=newReport('web')
 // Reporting never controls device eligibility, retries, timing or commit.
@@ -144,6 +145,13 @@ function render() {
   const inspecting=phase==='inspect', connected=!!device, writing=['staging','staged','committing'].includes(phase)
   const held=phase==='archived' && !!zip && !!packageIssue && !link
   const locked=busy || writing || !!pending || phase==='prepared' || phase==='stopped' || held
+  // Only ever describe the current verified pair. A reference ZIP does not
+  // determine this device's settings or whether staging is allowed.
+  const note=$('featureNote')
+  if(note){
+    note.hidden=phase!=='prepared'||!connected||busy||!image||choice!=='upgrade'
+    $('featureText').textContent=note.hidden?'':featureAdvice(liveFeatures)
+  }
   const helpVideo=$('walkthrough')
   if(helpVideo?.pause) {
     const avoidPlayback=busy || writing || !helpVideo.dataset.ready
@@ -233,6 +241,7 @@ function release() {
   link?.close()
   link=peer=device=zip=image=samples=transaction=null
   profile=snapshots=null
+  liveFeatures=undefined
   clearImport()
   packageIssue=''
   saved=false
@@ -360,7 +369,7 @@ function openDevice(reuse){
         throw fault(new Error('当前双耳未同时满足目标主控哈希和安装完成状态。'),'review')
       const known=!!oldPair
       const verified=names[pending]
-      const aftercare=pending==='upgrade'?' 接下来请断开刷机端。以前配对过的 iPhone 可按“使用指南”先忽略此设备、重新配对，再戴好双耳测试。':''
+      const aftercare=pending==='upgrade'?' 请断开刷机端，戴好双耳，在 iPhone 的蓝牙设置中测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。':''
       localStorage.removeItem(key)
       pending=oldPair=null
       log.step('complete')
@@ -417,6 +426,7 @@ async function preparePackage() {
     // the optional local download without holding the Bluetooth port open.
     link?.close()
     link=peer=profile=device=samples=snapshots=null
+    liveFeatures=undefined
   }
 }
 $('backupOnly').onclick=()=>{
@@ -479,6 +489,7 @@ function prepare() {
     log.r.target=choice || 'none'
     backupEligible(device)
     const quick=useFastBackup()
+    liveFeatures=undefined
     log.r.mode=quick?'fast':'full'
     log.evidence.observe('backup',-1,log.r.mode)
     details('正在读取双耳',(quick?'正在备份并校验双耳，样机约 2–3 分钟。部分区域通过校验后进度会跳跃。':'双耳备份约 16–18 分钟，另一耳可能较慢。')+'请保持亮屏，双耳靠近设备。')
@@ -499,7 +510,8 @@ function prepare() {
     log.r.zip=true
     // Only derive categorical comparisons and the three permitted config fields. No raw pages.
     // Do not make any extra Bluetooth queries or persist a copy of the ZIP.
-    try {await log.areas(backups.map(b=>b.subarray(0x7f0000)))}catch{}
+    try {liveFeatures=await log.areas(backups.map(b=>b.subarray(0x7f0000)))}catch{}
+    // Structural checks are always enforced, even if advice is unavailable.
     device=await inspect(link,{readOnly:true})
     log.device(device)
     if(device.channel!==initial.channel || device.hash!==initial.hash || device.version!==initial.version ||
@@ -533,7 +545,7 @@ function confirmAction(commit) {
   $('confirmTitle').textContent=commit?'确认安装并重启？':resumeStaged?'重新核验双耳暂存区？':'确认写入双耳暂存区？'
   $('confirmText').textContent='目标为 '+names[choice]+'。'+
     (!testedSource(device,profile)?'跨版本安装仅经过离线验证，未适配的现有版本可能无法刷回。':'')+
-    (choice==='rollback'?'回退仅恢复主控程序，保留设备配置。':'')+
+    (choice==='rollback'?'回退仅恢复主控程序，保留设备配置。':commit?'':'仅更新主控，保留原配置。'+featureAdvice(liveFeatures))+
     (commit?'再次核对双耳哈希与电量后，只发送一次提交指令。重启后请重连复核。'
       :resumeStaged?'将重新核验已暂存的成品包，不重复写入数据页。仍需单独确认安装。'
       :(quick?'样机双耳写入约 1–2 分钟。':'此版本的双耳写入约 13 分钟。')+'请暂停播放、结束通话并保持亮屏。写入后仍需单独确认安装。')

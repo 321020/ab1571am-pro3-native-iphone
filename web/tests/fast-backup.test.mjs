@@ -183,5 +183,7 @@ test('same 256-byte page gets a stronger ordered check, never a blanket exemptio
   const changed=data.map(b=>b.slice())
   changed[1].set(area(33,[0,0,1]),0x7f0000)
   const result=await start(simulate(changed,undefined,ids))
-  await assert.rejects(readArchive(await makeArchive(...result.images,result.proofs)),/关键配置/)
+  const reopened=await readArchive(await makeArchive(...result.images,result.proofs))
+  assert.equal(reopened.target,'rollback')
+  assert.deepEqual(reopened.images,result.images)
 })

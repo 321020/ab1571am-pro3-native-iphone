@@ -113,7 +113,7 @@ func decode(raw []byte) (Report, error) {
 	if err != nil || !bytes.Equal(clean, raw) {
 		return Report{}, bad
 	}
-	if p.V != 1 || !in(p.Web, 8, 12) || !p.validExtra() || (p.Web >= 11 && !p.Debug.valid()) || (p.Web < 11 && p.Debug != nil) || !one(p.Source, "web zip live") || !one(p.Platform, "desktop android ios other") ||
+	if p.V != 1 || !in(p.Web, 8, 13) || !p.validExtra() || (p.Web >= 11 && !p.Debug.valid()) || (p.Web < 11 && p.Debug != nil) || !one(p.Source, "web zip live") || !one(p.Platform, "desktop android ios other") ||
 		!one(p.Browser, "chrome edge other") || !one(p.Issue, issues) || !one(p.Step, steps) ||
 		!one(p.Mode, "none fast full active background resume") || !one(p.Target, "none upgrade rollback") ||
 		p.Seconds < 0 || p.Seconds > 86400 || p.Percent < 0 || p.Percent > 100 || !model.MatchString(p.Model) ||
@@ -160,6 +160,47 @@ func stepsString(p Report) string {
 
 // Replay the actual comparison predicates independently. Never infer a
 // completed transfer from a client claim, and never issue an approval token.
+func featureLine(ear string, e Ear, bits string) string {
+	if bits == "-" && e.Keys == ([3]string{"-", "-", "-"}) {
+		return ""
+	}
+	terms := []string{}
+	if e.Keys[0] != "00" {
+		terms = append(terms, "服务偏好与参考样机不同")
+	}
+	switch e.Keys[1] {
+	case "00":
+		terms = append(terms, "允许已知近距广播路径")
+	case "01":
+		terms = append(terms, "跳过已知近距广播路径")
+	case "02":
+		terms = append(terms, "近距广播还取决于连接状态")
+	default:
+		terms = append(terms, "近距广播设置待确认")
+	}
+	switch e.Keys[2] {
+	case "00":
+		terms = append(terms, "信息上报配置为关")
+	case "01":
+		terms = append(terms, "信息上报配置为开")
+	default:
+		terms = append(terms, "信息上报设置待确认")
+	}
+	if len(bits) == 8 {
+		names := []string{"FB00", "FB01", "FB17", "FB18", "FB02", "FB07", "FB19", "FB24"}
+		var missing []string
+		for j, c := range bits {
+			if c == '0' {
+				missing = append(missing, names[j])
+			}
+		}
+		if len(missing) > 0 {
+			terms = append(terms, "上报组未能核实 "+strings.Join(missing, "/"))
+		}
+	}
+	return "功能提示 · " + ear + " · " + strings.Join(terms, "，") + "。仅反映已读配置，不阻止安装。"
+}
+
 func replay(p Report) []string {
 	out := append(detail(p), pairingSummary(p)...)
 	add := func(s string) { out = append(out, s) }
@@ -200,6 +241,15 @@ func replay(p Report) []string {
 		if e.DSP != "-" && e.DSP != dsp {
 			add("D112 " + ear + "音频程序不同。")
 		}
+		if p.Web >= 13 {
+			if p.Extra != nil && p.Extra.Info != nil {
+				if summary := featureLine(ear, e, p.Extra.Info[i]); summary != "" {
+					add(summary)
+				}
+			}
+			continue
+		}
+		// Only older web clients classified sample differences as D301.
 		for j, k := range e.Keys {
 			if k == "-" {
 				continue

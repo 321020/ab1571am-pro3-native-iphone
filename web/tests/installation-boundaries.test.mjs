@@ -56,7 +56,7 @@ test('a common sample can accompany two distinct ears, missing FC04 or an unexpe
     assert.equal(r.binding,'distinct')
     assert.deepEqual(r.extra.relation,['different','different'])
     if(expected){
-      assert.equal(r.issue,'D301')
+      assert.equal(r.issue,'D000')
       assert.match(configFindings(r).join(),expected)
     }else{
       assert.equal(r.issue,'D000')
@@ -66,16 +66,15 @@ test('a common sample can accompany two distinct ears, missing FC04 or an unexpe
 })
 
 const references=[process.env.PRO3_CONNECTED,process.env.PRO3_PEER]
-test('identical boot, DSP and MCU can pass backup yet fail the installation profile',
+test('valid boot, DSP, MCU and NVDM accept optional settings beyond the original sample',
  {skip:!references.every(Boolean)},async()=>{
   const pair=references.map(f=>new Uint8Array(readFileSync(f)))
-  for(const [values,ok] of [[[0,1,0],true],[[0,1,1],true],[[1,1,0],false],
-      [[null,1,0],false],[[0,0,0],false],[[0,1,2],false]]){
+  for(const values of [[0,1,0],[0,1,1],[1,1,0],[null,1,0],[0,0,0],
+      [0,1,2],[255,2,255],[null,null,null],[0,[0,1],1]]){
     // Replace only the synthetic configuration in memory, never the input files.
     pair[0].set(area(11),0x7f0000)
     pair[1].set(area(33,values),0x7f0000)
     await verifySnapshot(pair,ORIGINAL)
-    if(ok)await verifyHardware(pair,ORIGINAL)
-    else await assert.rejects(verifyHardware(pair,ORIGINAL),/关键配置缺失/)
+    await verifyHardware(pair,ORIGINAL)
   }
 })

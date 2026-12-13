@@ -28,7 +28,7 @@ private let sections = [
 extension Wire {
     func capture(_ info: Inspection, progress: OperationProgress) async throws -> Snapshot {
         try info.eligible(for: nil)
-        let samples = try await continuity(info)
+        let initial = try await continuity(info)
         var images = [Data]()
         var records = [Coverage]()
         for index in 0...1 {
@@ -47,7 +47,7 @@ extension Wire {
                     if r.isEmpty { return }
                     try await pages(r, peer: route) { pos, bytes in
                         if pos == Flash.sample {
-                            try require(samples[index].elementsEqual(bytes), "设备与开始备份时不同，已停止。")
+                            try require(initial.samples[index].elementsEqual(bytes), "设备与开始备份时不同，已停止。")
                         }
                         data.replaceSubrange(pos..<(pos + 256), with: bytes)
                         loaded += 256
@@ -85,7 +85,7 @@ extension Wire {
                 start = part.end
             }
             try require(start == Flash.size, "备份范围不完整。")
-            _ = try await continuity(info, samples: samples)
+            _ = try await continuity(info, expected: initial)
             images.append(data)
             record.blank = Flash.size - record.read - record.shared
             if info.fast {
@@ -94,7 +94,7 @@ extension Wire {
             }
         }
         let snapshot = try Snapshot(images, hash: info.hash, coverage: info.fast ? records : nil)
-        try require(snapshot.samples == samples, "备份与初始双耳不匹配。")
+        try require(snapshot.continuity == initial, "备份与初始双耳不匹配。")
         return snapshot
     }
 }

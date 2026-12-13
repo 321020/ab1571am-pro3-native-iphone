@@ -24,7 +24,7 @@ export async function sendReport(report,ticket,input,include=false) {
   const contact=normalizeContact(input)
   if(!contact||!/^[0-9a-f]{64}$/.test(ticket))throw new Error('invalid form')
   if(include&&!programSize(report))throw new Error('unavailable')
-  const record=report.web===12
+  const record=report.web===13
     ? {...report,extra:{...report.extra,consent:include?'program-v1':'none'}}:report
   const response=await fetch(reportURL,{
     method:'POST',headers:{'Content-Type':'application/json'},
@@ -50,7 +50,7 @@ export function userMessage(r,{pending=false,noPages=false}={}) {
     D104:'蓝牙连接中断',D105:'耳机未正常响应',D110:'这款耳机暂不支持',
     D111:'双耳版本未能匹配',D112:'当前版本不适用',D113:'双耳电量不足',
     D201:'未能确认双耳',D202:'双耳连接发生变化',D203:'未能确认双耳',D204:'备份未能完成',
-    D301:'当前配置暂不支持安装',D302:'未能确认耳机配置',D303:'无法读取这份备份',
+    D301:'旧版功能配置提示',D302:'未能确认耳机配置',D303:'无法读取这份备份',
     D304:'未能下载固件',D305:'当前版本不适用'
   }
   const info=r.issue==='D113'?'两耳电量均达到 60% 后才能安装。':
@@ -85,7 +85,7 @@ export function mountSupport() {
       <p id="contactHint">上传后，开发者会通过你留下的方式联系你。联系方式和排障包仅用于本次排障，保留 7 天。</p>
       <div id="programOffer" hidden></div>
       <details><summary>排障包里有什么？</summary>
-        <p>包含步骤和耗时、系统和浏览器类别、浏览器主版本、切后台情况、双耳型号和版本、电量、程序校验与配置结果、蓝牙指令编号、响应状态和写入进度。配对诊断仅含连接方式、双耳识别记录是否有效和匹配等状态。</p>
+        <p>包含步骤和耗时、系统和浏览器类别、浏览器主版本、切后台情况、双耳型号和版本、电量、程序校验、功能设置、上报字段完整性、蓝牙指令编号、响应状态和写入进度。配对诊断仅含连接方式、双耳识别记录是否有效和匹配等状态。</p>
         <p>只有单独勾选才上传启动程序、音频程序和主控程序。程序可能含厂商写入的标识。不会上传整机备份、手机配对列表、蓝牙配对密钥或校准区。</p>
       </details>
     </div>
