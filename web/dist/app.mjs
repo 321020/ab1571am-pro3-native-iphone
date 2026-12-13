@@ -1,6 +1,6 @@
 import {connect,authorizedPorts} from './serial.mjs'
 import {identifyModel, backup, fastBackup, canFastBackup, pairSamples, matchPair,checkBindings} from './reader.mjs'
-import {ORIGINAL,PATCHED,UPGRADE,ROLLBACK,prepareRelease,verifySnapshot,checkStagedSnapshot,backupBindings,isIssuedRelease} from './firmware.mjs'
+import {targetForHash,releaseFor,POPUP_PACKAGE,UPGRADE,ROLLBACK,prepareRelease,verifySnapshot,checkStagedSnapshot,backupBindings,isIssuedRelease} from './firmware.mjs'
 import {inspect, eligible, backupEligible, supportsPackage, testedSource, stage,checkHardware,allowsActive} from './fota.mjs'
 import {makeArchive,readArchive} from './archive.mjs'
 import {attachGuide} from './guide.mjs'
@@ -9,34 +9,39 @@ import {retained,forgetTransfer,packageSize} from './download.mjs'
 import {featureAdvice} from './features.mjs'
 import {fault} from './evidence.mjs'
 import {mountSupport,userMessage} from './support.mjs'
+import {mountFlow} from './flow.mjs'
 
 const $ = id => document.getElementById(id)
 const radios = [...document.querySelectorAll('[name=target]')]
 const bar = document.querySelector('progress')
-const names = {upgrade:'iPhone 原生控制版',rollback:'原版固件'}
+const names = {popup:'iPhone 原生控制弹窗版',upgrade:'iPhone 原生控制版',rollback:'原版固件'}
 const key = 'pro3-awaiting-verification'
 const available = window.isSecureContext && window.top === window.self &&
   !!navigator.serial?.requestPort && !!crypto.subtle &&
   (document.permissionsPolicy ?? document.featurePolicy)?.allowsFeature?.('serial') !== false
-let phase='idle', choice='', link, peer, device, image, zip, samples, transaction
+let phase='idle', choice='popup', link, peer, device, image, zip, samples, transaction
 let profile, authorized=false, snapshots, packageIssue='', restoreFrom=null
 let pending, oldPair, wake, readController, saved=false, operation='', busy=false, resumeStaged=false
 let timer, timing, confirmedPlan, liveFeatures
 let transferKey={}, downloadJob, downloadPending=false
-const support=mountSupport()
 let log=newReport('web')
 // Reporting never controls device eligibility, retries, timing or commit.
 function diagnose(err,code) {
   try {
     const snapshot=log.snapshot(err,code)
+    flow.record(snapshot.step==='start'?'connect':snapshot.step,snapshot.issue==='D101'?'cancel':'fail',
+      snapshot.percent,snapshot.issue,snapshot.target)
     support.show(snapshot,{pending:!!pending,noPages:err?.noPagesSent===true})
     if($('diagnosis')?.scrollIntoView) $('diagnosis').scrollIntoView({block:'nearest'})
   } catch { /* Keep the original failure and backup controls usable. */ }
 }
 try {
   const marker=localStorage.getItem(key)
-  if (['upgrade','rollback'].includes(marker)) pending=marker
+  if (Object.hasOwn(names,marker)) {pending=marker;choice=marker}
 } catch {}
+const flow=mountFlow(log.r.platform,!!pending)
+const support=mountSupport(flow)
+$('pHash').textContent=POPUP_PACKAGE
 $('uHash').textContent=UPGRADE
 $('rHash').textContent=ROLLBACK
 const openGuide=attachGuide($('guide'))
@@ -121,6 +126,7 @@ function startDownload(job) {
   phase='downloading'
   job.start=job.lastByte=performance.now()
   log.step('download')
+  flow.record('download','start',0,'-',choice)
   log.r.percent=0
   render()
   bar.value=0
@@ -134,6 +140,7 @@ function transferProgress(job,s) {
   if(s.phase==='retrying')job.retryAt=now+s.retryMs
   job.last=s
   log.transferring(s)
+  flow.progress(log.r.percent)
   transferDisplay(job)
 }
 $('pauseDownload').onclick=()=>{
@@ -173,9 +180,14 @@ function update(done,total,label) {
   if(phase==='staging'){
     const step=label.includes('切换')?'switch':label.includes('正在核对双耳')?'verify':
       label.includes('第二耳')?'second':label.includes('第一耳')?'first':null
-    if(step && step!==log.r.step)log.step(step)
+    if(step && step!==log.r.step){
+      if(['first','switch','second','verify'].includes(log.r.step))flow.record(log.r.step,'ok',100)
+      log.step(step)
+      flow.record(step)
+    }
   }
   const pct=Math.floor(100*done/total)
+  flow.progress(pct)
   bar.value=pct
   $('step').textContent=label.replace(/^Active /,'')+' · '+pct+'%'
   if(timing?.linear) {
@@ -216,8 +228,8 @@ function render() {
   // determine this device's settings or whether staging is allowed.
   const note=$('featureNote')
   if(note){
-    note.hidden=phase!=='prepared'||!connected||busy||!image||choice!=='upgrade'
-    $('featureText').textContent=note.hidden?'':featureAdvice(liveFeatures)
+    note.hidden=phase!=='prepared'||!connected||busy||!image||!['upgrade','popup'].includes(choice)
+    $('featureText').textContent=note.hidden?'':featureAdvice(liveFeatures,choice)
   }
   const helpVideo=$('walkthrough')
   if(helpVideo?.pause) {
@@ -230,7 +242,7 @@ function render() {
   $('title').textContent=inspecting?'正在检查双耳':pending?'重连你的 Pro 3':connected?'Pro 3':'连接你的 Pro 3'
   $('instruction').textContent=inspecting?'请在系统列表中选择自己的耳机。检查期间不会写入固件。':
     pending?'请等待双耳重启并重新连接当前设备，再授权网页读取实际固件。':
-    connected?('当前为'+(device.hash===ORIGINAL?'原版固件':device.hash===PATCHED?'iPhone 原生控制版':'其他版本')+'。连接耳 '+device.levels[0]+'%，另一耳 '+device.levels[1]+'%。'):
+    connected?('当前为'+(names[targetForHash(device.hash)]||'其他版本')+'。连接耳 '+device.levels[0]+'%，另一耳 '+device.levels[1]+'%。'):
     available?'先在电脑或安卓手机上用蓝牙连接双耳，网页将只读检查型号、版本和电量。':
     '当前浏览器无法访问蓝牙串口。请使用桌面 Chrome 或安卓 Chrome 138 及以上版本。'
   $('reuse').hidden=!available || !authorized || busy || connected || phase==='stopped'
@@ -273,7 +285,7 @@ function render() {
   $('cancelRead').hidden=!inspecting && phase!=='backup'
   $('cancelRead').textContent=inspecting?'取消连接':'停止备份'
   radios.forEach(r=>{
-    r.disabled=locked || connected && (!compatible || $('backupOnly').disabled || device.hash===(r.value==='upgrade'?PATCHED:ORIGINAL))
+    r.disabled=locked || connected && (!compatible || $('backupOnly').disabled || targetForHash(device.hash)===r.value)
     r.checked=choice===r.value
   })
   $('task').hidden=(!choice && !connected && phase!=='stopped' && !held) || !!pending
@@ -340,8 +352,8 @@ function reset() {
   phase='idle'
   clearChoice()
 }
-$('clear').onclick=clearChoice
-radios.forEach(r=>r.onchange=()=>{if(r.value!==choice)clearDownload();clearImport();choice=r.value;render()})
+$('clear').onclick=()=>{flow.record('choose','cancel');clearChoice()}
+radios.forEach(r=>r.onchange=()=>{if(r.value!==choice)clearDownload();clearImport();choice=r.value;flow.record('choose','ok',0,'-',choice);render()})
 
 async function keepAwake() {
   if (wake || (!busy && phase!=='staged')) return
@@ -384,6 +396,7 @@ async function run(step,fn) {
     if(link?.closed) throw new Error('连接已失效。')
   } catch(err) {
     if(readController?.signal.aborted) {
+      flow.record(log.r.step,'cancel',log.r.percent)
       reset()
       show(step==='backup'?'已停止备份，未写入耳机。':'已取消连接，未写入耳机。','note')
     } else problem(err)
@@ -410,13 +423,14 @@ async function checkAuthorization(){
 $('connect').onclick=()=>openDevice(false)
 $('reuse').onclick=()=>openDevice(true)
 function openDevice(reuse){
-  if(!available) return $('trouble').showModal()
-  if(device) {reset();show('已断开网页连接。','note');return}
+  if(!available) {flow.record('connect','fail',0,'D100',choice||'none');return $('trouble').showModal()}
+  if(device) {flow.record(log.r.step,'cancel',log.r.percent);reset();show('已断开网页连接。','note');return}
   if(zip && !link)reset()
   log=newReport('web')
   log.r.target=pending||choice||'none'
   if(pending)log.evidence.observe('review',-1,!!oldPair)
   log.step('connect')
+  flow.record('connect','start',0,'-',log.r.target)
   run('inspect',async()=>{
     const current=await connect(err=>{
       if(link!==current)return
@@ -428,32 +442,42 @@ function openDevice(reuse){
     link=current
     $('instruction').textContent='正在核对双耳型号、版本和主控哈希。此时只读取信息。'
     await checkAuthorization()
+    flow.record('connect','ok',100)
     log.step('model')
+    flow.record('model')
     profile=await identifyModel(link)
     log.profile(profile)
     peer=profile.peer
+    flow.record('model','ok',100)
     log.step('inspect')
+    flow.record('inspect')
     const checked=await inspect(link,{readOnly:true})
     log.device(checked)
     $('instruction').textContent='正在核对双耳启动程序和 DSP，请保持连接。'
+    flow.record('inspect','ok',100)
     log.step('hardware')
+    flow.record('hardware')
     profile.hardware=await checkHardware(link,log.region)
     if(!profile.hardware.boot || !profile.hardware.dsp) {
       packageIssue='暂不支持安装，可在本机保存备份。'
       choice=''
     }
+    if(!packageIssue)flow.record('hardware','ok',100)
     if(pending) {
       log.step('reboot')
+      flow.record('reboot')
       if(oldPair) await matchPair(link,peer,oldPair,true,profile)
-      const expected=pending==='upgrade'?PATCHED:ORIGINAL
+      const expected=releaseFor(pending).hash
       if(packageIssue || checked.hash!==expected || !checked.state.every(x=>x===0x0101))
         throw fault(new Error('当前双耳未同时满足目标主控哈希和安装完成状态。'),'review')
       const known=!!oldPair
       const verified=names[pending]
-      const aftercare=pending==='upgrade'?' 请断开刷机端，戴好双耳，在 iPhone 的蓝牙设置中测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。':''
+      const aftercare=pending!=='rollback'?' 请断开刷机端，戴好双耳，在 iPhone 的蓝牙设置中测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。':''
       localStorage.removeItem(key)
       pending=oldPair=null
       log.step('complete')
+      flow.record('reboot','ok',100)
+      flow.record('complete','ok',100)
       log.evidence.observe('reviewed')
       log.r.target='none'
       choice=''
@@ -462,7 +486,7 @@ function openDevice(reuse){
     device=checked
     if(!supportsPackage(device,profile)) {
       choice=''
-    } else if((device.hash===ORIGINAL && choice==='rollback') || (device.hash===PATCHED && choice==='upgrade')) {
+    } else if(choice && targetForHash(device.hash)===choice) {
       choice=''
       show('双耳已经在使用该固件，无需刷写。','note')
     }
@@ -470,7 +494,7 @@ function openDevice(reuse){
     if(packageIssue)diagnose(null,'D112')
     else {
       log.step('ready')
-      try{backupEligible(checked)}catch(e){diagnose(e)}
+      try{backupEligible(checked);flow.record('ready','ok',100)}catch(e){diagnose(e)}
     }
   })
 }
@@ -480,6 +504,7 @@ async function preparePackage() {
   downloadPending=false
   try {
     log.step('package')
+    flow.record('package','start',0,'-',choice)
     log.r.target=choice || 'none'
     resumeStaged=await checkStagedSnapshot(snapshots,choice)
     eligible(device,choice,profile)
@@ -491,20 +516,24 @@ async function preparePackage() {
     job.controller.signal.throwIfAborted()
     if(!link||link.closed)throw new Error('连接已失效。')
     image=checked
+    flow.record('download','ok',100)
     log.progress(1,1)
     if(restoreFrom) {
       await checkBindings(link,peer,restoreFrom.proofs)
-      if(restoreFrom.target!==choice || restoreFrom.hash!==(choice==='upgrade'?PATCHED:ORIGINAL))
+      if(restoreFrom.target!==choice || restoreFrom.hash!==releaseFor(choice).hash)
         throw new Error('成品包与备份目标不一致。')
     }
     if(!transferMode()) throw new Error('无法确认此版本的写入条件。已停止，请保留备份。')
     phase='prepared'
+    flow.record('package','ok',100)
+    flow.record('prepared','ok',100)
   } catch (err) {
     image=null
     resumeStaged=false
     if(downloadJob!==job||readController?.signal.aborted)return
     if(job.lost)err=job.lost
     if(!job.lost&&job.paused){
+      flow.record('download','pause',log.r.percent)
       downloadPending=true
       phase='archived'
       show('已暂停下载。备份已保留，尚未写入耳机。','note')
@@ -555,6 +584,7 @@ $('archiveFile').onchange=async()=>{
   const previousLog=log
   log=newReport('web')
   log.step('import')
+  flow.record('import')
   const current=link
   if(current)current.evidence=log.evidence
   await run('checking',async()=>{
@@ -566,6 +596,7 @@ $('archiveFile').onchange=async()=>{
       if(!target) throw fault(new Error('备份校验通过，当前版本没有已验证的恢复方案，仅可留档。'),'archive-target')
       log.r.target=target
       if(!device) {
+        flow.record('import','ok',100,'-',target)
         report.textContent='备份校验通过 · '+names[target]+'。如需恢复，请先连接原耳机，再选一次此 ZIP 核对双耳。'
         return
       }
@@ -576,6 +607,7 @@ $('archiveFile').onchange=async()=>{
       eligible(device,target,profile)
       if(current!==link || link.closed) throw new Error('当前连接已失效。')
       restoreFrom={proofs,target,hash,cross}
+      flow.record('import','ok',100,'-',target)
       choice=target
       report.textContent='双耳样本与备份匹配，目标为 '+names[target]+'。'+
         (cross?'跨版本恢复仅通过离线验证。还需完整备份当前固件并核对兼容性。':'请继续上方步骤，保存当前版本后再决定是否写入。')
@@ -593,6 +625,7 @@ $('archiveFile').onchange=async()=>{
 function prepare() {
   run('backup',async()=>{
     log.step('backup')
+    flow.record('backup','start',0,'-',choice||'backup')
     log.r.target=choice || 'none'
     backupEligible(device)
     const quick=useFastBackup()
@@ -608,11 +641,15 @@ function prepare() {
       ? await fastBackup(link,profile,initial,update,log.areas)
       : {images:await backup(link,peer,(n,total)=>update(n,total,n>total/2?'正在备份另一耳':'正在备份连接耳'),profile)}
     update(1,1,'校验双耳分区与固件')
+    flow.record('backup','ok',100)
     log.step('snapshot')
+    flow.record('snapshot')
     await verifySnapshot(backups,initial.hash)
     await log.programs(backups)
     samples=pairSamples(backups)
+    flow.record('snapshot','ok',100)
     log.step('archive')
+    flow.record('archive')
     zip=await makeArchive(...backups,proofs)
     log.r.zip=true
     // Only derive categorical comparisons and the three permitted config fields. No raw pages.
@@ -625,6 +662,7 @@ function prepare() {
       device.state.some((v,i)=>v!==initial.state[i])) throw fault(new Error('备份中连接耳或固件状态发生变化。'),'role-state')
     snapshots=backups
     phase='archived'
+    flow.record('archive','ok',100)
     if(choice) await preparePackage()
   })
 }
@@ -638,6 +676,8 @@ $('download').onclick=()=>{
   a.remove()
   setTimeout(()=>URL.revokeObjectURL(a.href),60000)
   saved=true
+  // The browser can confirm the save request, not disk persistence.
+  flow.record('save','ok',100)
   render()
 }
 
@@ -652,7 +692,7 @@ function confirmAction(commit) {
   $('confirmTitle').textContent=commit?'确认安装并重启？':resumeStaged?'重新核验双耳暂存区？':'确认写入双耳暂存区？'
   $('confirmText').textContent='目标为 '+names[choice]+'。'+
     (!testedSource(device,profile)?'跨版本安装仅经过离线验证，未适配的现有版本可能无法刷回。':'')+
-    (choice==='rollback'?'回退仅恢复主控程序，保留设备配置。':commit?'':'仅更新主控，保留原配置。'+featureAdvice(liveFeatures))+
+    (choice==='rollback'?'回退仅恢复主控程序，保留设备配置。':commit?'':'仅更新主控，保留原配置。'+featureAdvice(liveFeatures,choice))+
     (commit?'再次核对双耳哈希与电量后，只发送一次提交指令。重启后请重连复核。'
       :resumeStaged?'将重新核验已暂存的成品包，不重复写入数据页。仍需单独确认安装。'
       :(quick?'样机双耳写入约 1–2 分钟。':'此版本的双耳写入约 13 分钟。')+'请暂停播放、结束通话并保持亮屏。写入后仍需单独确认安装。')
@@ -660,9 +700,11 @@ function confirmAction(commit) {
   $('understand').checked=false
   $('approve').textContent=commit?'确认安装':resumeStaged?'开始复核':'开始暂存'
   $('approve').disabled=true
+  flow.record('confirm','start')
   $('confirm').showModal()
 }
-$('cancel').onclick=()=>$('confirm').close()
+$('cancel').onclick=()=>{flow.record('confirm','cancel');$('confirm').close()}
+$('confirm').addEventListener?.('cancel',()=>flow.record('confirm','cancel'))
 $('understand').onchange=()=>{$('approve').disabled=!$('understand').checked}
 $('next').onclick=()=>{
   if(busy) return
@@ -674,6 +716,7 @@ $('next').onclick=()=>{
 $('approve').onclick=()=>{
   if(busy || !$('confirm').open || !$('understand').checked) return
   $('confirm').close()
+  flow.record('confirm','ok',100)
   if(operation==='stage' && (document.hidden || !planIsCurrent())) {
     render()
     show('页面、耳机或固件已变化。尚未写入。')
@@ -682,6 +725,7 @@ $('approve').onclick=()=>{
   }
   if(operation==='stage' && phase==='prepared' && saved) run('staging',async()=>{
     log.step('staging')
+    flow.record('staging')
     log.r.mode=resumeStaged?'resume':confirmedPlan.mode
     log.r.percent=0
     details('重新检查双耳',(resumeStaged?'正在复核已有暂存包。':'写入期间请勿播放音频或接打电话。')+'请保持连接，勿将耳机放回充电仓。暂存后还需要你单独确认安装。')
@@ -699,10 +743,14 @@ $('approve').onclick=()=>{
         throw fault(new Error('页面状态变化或另一次安装尚未复核，已停止。'),document.hidden?'hidden':'pending')
     })
     phase='staged'
+    if(log.r.step==='verify')flow.record('verify','ok',100)
+    flow.record('staging','ok',100)
     log.step('staged')
+    flow.record('staged','ok',100)
   })
   else if(operation==='commit' && phase==='staged') run('committing',async()=>{
     log.step('committing')
+    flow.record('committing')
     details('正在复核并提交','请勿关闭页面、切换应用或重复操作。')
     await transaction.commit(()=>{
       if(document.hidden || localStorage.getItem(key)) throw fault(new Error('页面状态变化或已有待复核的提交，已停止。'),document.hidden?'hidden':'pending')
@@ -710,7 +758,10 @@ $('approve').onclick=()=>{
       pending=choice
       oldPair=samples
       log.step('sent')
+      flow.record('sent')
     })
+    flow.record('committing','ok',100)
+    flow.record('sent','wait',100)
     reset()
     show('已收到提交回执。等待双耳重启并重新连接当前设备后，点“重连并复核”。','note')
   })
@@ -718,7 +769,7 @@ $('approve').onclick=()=>{
 window.addEventListener('beforeunload',e=>{
   if (['backup','downloading','staging','staged','committing'].includes(phase)) { e.preventDefault(); e.returnValue=true }
 })
-window.addEventListener('pagehide',()=>{reset();endWake()})
+window.addEventListener('pagehide',()=>{flow.leave();reset();endWake()})
 if(pending) show('上次提交尚未复核。请勿重复刷写，连接上次的耳机检查双耳状态。')
 render()
 checkAuthorization()

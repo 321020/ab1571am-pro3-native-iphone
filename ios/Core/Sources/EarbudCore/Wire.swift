@@ -77,6 +77,7 @@ struct Frame {
 
 @MainActor final class Wire {
     let link: EarbudLink
+    var support = SupportEvidence()
     var receivedSwitch: UInt8?
     var switching = false
     let pause: (UInt64) async throws -> Void
@@ -85,9 +86,13 @@ struct Frame {
         self.pause = pause
     }
 
-    func send(_ id: Int, _ payload: [UInt8], session: Bool = false, splitProof: Bool = false) async throws {
+    func send(
+        _ id: Int, _ payload: [UInt8], session: Bool = false, splitProof: Bool = false,
+        role: Int = -1, offset: Int = -1
+    ) async throws {
         try Task.checkCancellation()
         try require(link.connected, "耳机连接已断开。")
+        support.command(id, role: role, offset: offset)
         try await link.send(Frame.make(id, payload, session: session), splitProof: splitProof)
     }
 
@@ -120,9 +125,9 @@ struct Frame {
     /// All control replies carry status. A relay ACK never satisfies its nested query.
     func control(
         _ id: Int, _ args: [UInt8] = [], ack: Bool = false, session: Bool = false,
-        proof: Bool = false
+        proof: Bool = false, role: Int = -1, offset: Int = -1
     ) async throws -> [UInt8] {
-        try await send(id, args, session: session, splitProof: proof)
+        try await send(id, args, session: session, splitProof: proof, role: role, offset: offset)
         let timeout: TimeInterval = id == 0x431 ? 35 : 15
         var r = try await receive(id, session: session, timeout: timeout)
         if !ack && r.type == 91 {
@@ -152,9 +157,9 @@ struct Frame {
             try require([0x301, 0x1e08].contains(id) || (id == 0xd00 && peer == nil), "无效的诊断操作。")
         }
         if let peer {
-            try await send(0xd01, peer + Array(Frame.make(id, payload)))
+            try await send(0xd01, peer + Array(Frame.make(id, payload)), role: 1)
         } else {
-            try await send(id, payload)
+            try await send(id, payload, role: 0)
         }
         var r = try await receive(peer == nil ? id : 0xd01)
         if peer != nil && r.type == 91 {
@@ -175,9 +180,9 @@ struct Frame {
                 let address = Flash.base + p
                 let payload: [UInt8] = [0, 1] + little(address)
                 if let peer {
-                    try await send(0xd01, peer + Array(Frame.make(0x403, payload)))
+                    try await send(0xd01, peer + Array(Frame.make(0x403, payload)), role: 1, offset: p)
                 } else {
-                    try await send(0x403, payload)
+                    try await send(0x403, payload, role: 0, offset: p)
                 }
                 wanted.insert(address)
             }

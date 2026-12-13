@@ -113,7 +113,8 @@ public struct Inspection: Sendable, Equatable {
 
     public var current: Firmware? { Firmware.matching(hash) }
     public var known: Bool {
-        sdk == Flash.sdk && build == Flash.build && version == Flash.version && current != nil
+        sdk == Flash.sdk && build == Flash.build && version == Flash.version
+            && (current != nil || hash == ProbeResult.popupHash)
     }
     public var hardwareMatches: Bool { bootMatches && dspMatches }
     public var fast: Bool { known && hardwareMatches && backupIssue == nil }
@@ -181,6 +182,7 @@ struct FeaturePreferences: Equatable, Sendable {
 struct Settings {
     let binding: String?
     let features: FeaturePreferences
+    let diagnostics: PreferenceSummary
 
     static func bindingHash(_ a: [UInt8], _ b: [UInt8]) throws -> String {
         try require(
@@ -200,6 +202,7 @@ struct Settings {
         ]
         var lengths = [String: Int]()
         var values = [String: UInt8]()
+        var offsets = [String: Int]()
         for sector in stride(from: 0, to: data.count, by: 4096) {
             try require(
                 data[sector..<(sector + 4)].elementsEqual("NVDM".utf8) && data[sector + 10] == 1, "配置区格式不匹配。")
@@ -240,6 +243,7 @@ struct Settings {
                         lengths[key] = lengths[key] == nil ? end - value : -1
                         if ["FC04", "FB03", "FB00"].contains(key) {
                             values[key] = lengths[key] == 1 ? data[value] : nil
+                            offsets[key] = i
                         }
                     }
                     if ["FB02", "F33E", "F33F"].contains(key) {
@@ -256,6 +260,7 @@ struct Settings {
         } else {
             binding = nil
         }
+        diagnostics = PreferenceSummary(lengths: lengths, limits: limits, values: values, offsets: offsets)
         features = FeaturePreferences(
             service: values["FC04"], proximity: values["FB03"], reporting: values["FB00"],
             groupComplete: limits.allSatisfy { key, size in (1...size).contains(lengths[key] ?? 0) })

@@ -56,6 +56,7 @@ type Extra struct {
 	Match      string     `json:"match"`
 	Info       *[2]string `json:"info,omitempty"`
 	Transfer   *Transfer  `json:"transfer,omitempty"`
+	Run        string     `json:"run,omitempty"`
 }
 
 func (p Report) wantsProgram() bool {
@@ -68,6 +69,9 @@ func (p Report) validExtra() bool {
 	e := p.Extra
 	if !in(p.Web, 12, 14) || e == nil || !one(e.Consent, "none program-v1") || !one(e.Connection, "- picker reuse") ||
 		!in(e.Routes, -1, 2) || !one(e.Match, "- ordered swapped same changed") {
+		return false
+	}
+	if e.Run != "" && (p.Web != 14 || !randomID.MatchString(e.Run)) {
 		return false
 	}
 	if e.Transfer != nil && (p.Web != 14 || !e.Transfer.valid()) {
@@ -96,7 +100,7 @@ func (p Report) validExtra() bool {
 	if !p.wantsProgram() {
 		return true
 	}
-	if !p.ZIP || !one(p.Source, "web zip") || p.Model != "A3065" || p.A.MCU != p.B.MCU || one(p.Issue, "D000 D101") {
+	if !p.ZIP || !one(p.Source, "web zip ios") || p.Model != "A3065" || p.A.MCU != p.B.MCU || one(p.Issue, "D000 D101") {
 		return false
 	}
 	for _, v := range []Ear{p.A, p.B} {
@@ -340,7 +344,11 @@ func (s *storage) saveProgram(id string, r Saved, head, body []byte) error {
 }
 
 func (s *storage) upload(w http.ResponseWriter, r *http.Request, via string) {
-	if r.Header.Get("Content-Type") != "application/octet-stream" || r.Header.Get("Content-Encoding") != "" {
+	mime := "application/octet-stream"
+	if via == "ios" {
+		mime = iosProgram
+	}
+	if r.Header.Get("Content-Type") != mime || r.Header.Get("Content-Encoding") != "" {
 		w.WriteHeader(415)
 		return
 	}

@@ -1,5 +1,5 @@
 // Read-only RACE over Airoha_APP RFCOMM. The FOTA module shares only the framer.
-import {checkLayout, MODEL, bindingHash, backupBindings, configBindings, sha256, DSP, ORIGINAL, PATCHED} from './firmware.mjs'
+import {checkLayout, MODEL, bindingHash, backupBindings, configBindings, sha256, DSP, targetForHash} from './firmware.mjs'
 import {fault,insist,note} from './evidence.mjs'
 const BASE = 0x08000000
 const SIZE = 8 * 1024 * 1024
@@ -309,7 +309,7 @@ async function deviceDigest(link, role, start, end) {
 export function canFastBackup(profile, device) {
   return profile?.model===MODEL && profile.knownBuild===true && profile.hardware?.boot===true &&
     profile.hardware.dsp===true && device?.version==='V310.1.865.11' &&
-    [ORIGINAL,PATCHED].includes(device.hash) && device.levels?.length===2 &&
+    targetForHash(device.hash)!==null && device.levels?.length===2 &&
     device.levels.every(n=>Number.isInteger(n) && n>=60 && n<=100) &&
     device.state?.length===2 && device.state[0]===device.state[1] && [0xffff,0x0101].includes(device.state[0])
 }

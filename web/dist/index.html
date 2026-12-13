@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f7f8fc">
-  <meta name="description" content="为第三方 AB1571AM Pro 3 耳机检查双耳版本，备份并选择原生控制版或原版主控。在本机浏览器处理。">
+  <meta name="description" content="为第三方 AB1571AM Pro 3 耳机检查双耳版本，备份并选择原生控制弹窗版、原生控制版或原版主控。在本机浏览器处理。">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.helious.xyz/pro3/media/; media-src 'self' https://www.helious.xyz/pro3/media/; base-uri 'none'; form-action 'none'; connect-src https://www.helious.xyz/pro3/packages/ https://www.helious.xyz/pro3/api/report https://www.helious.xyz/pro3/api/firmware; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://www.helious.xyz/pro3/media/; media-src 'self' https://www.helious.xyz/pro3/media/; base-uri 'none'; form-action 'none'; connect-src https://www.helious.xyz/pro3/packages/ https://www.helious.xyz/pro3/api/report https://www.helious.xyz/pro3/api/firmware https://www.helious.xyz/pro3/api/flow; object-src 'none'">
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="diagnosis.css?v=12">
@@ -20,6 +20,7 @@
   <symbol id="question" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6"/><path d="M9.1 9a3 3 0 1 1 4.4 2.65C12.5 12.2 12 12.6 12 14m0 2.9v.1"/></symbol>
   <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.6"/><path d="M12 11v5.5m0-9v.2"/></symbol>
   <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3 9 3 0 9-1 13-9 17C4 18 3 14 3 5c3 0 6-1 9-3Z"/><path d="m8.5 11.8 2.4 2.5 4.8-5"/></symbol>
+  <symbol id="popup" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="15" rx="4"/><path d="M7 9h4m-4 4h8m2-10v4m-2-2h4"/></symbol>
   <symbol id="sound" viewBox="0 0 24 24"><path d="M2 10v4m4-7v10m4-14v18m4-14v10m4-12v14m4-9v4"/></symbol>
   <symbol id="restore" viewBox="0 0 24 24"><path d="M3 5v5h5m-4.6 0a8.8 8.8 0 1 1 1.4 7M12 7.5V12l3.1 2"/></symbol>
   <symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
@@ -59,6 +60,12 @@
     </div>
   </section>
   <noscript>请在支持 JavaScript 和蓝牙串口的 Android Chrome 中打开。</noscript>
+  <section id="flowChoice" class="flow-choice" aria-label="流程统计" hidden>
+    <label><input id="shareFlow" type="checkbox" autocomplete="off" aria-describedby="flowDetails" checked>允许发送操作统计</label>
+    <details><summary>包括什么？</summary>
+      <p id="flowDetails">主站默认开启，取消勾选后此浏览器会记住你的选择。使用随机编号记录平台类别、时间、所选固件、步骤、进度和结果，帮助定位卡住的步骤。编号和记录最多保留 7 天。可随时取消，取消后停止发送。不含联系方式、耳机标识或文件。若另行上传排障包，会关联本次流程。</p>
+    </details>
+  </section>
   <div id="notice" role="status" hidden></div>
   <section id="diagnosis" class="panel diagnosis" aria-label="本次操作" hidden></section>
   <section id="preflight" hidden class="panel" aria-labelledby="identity">
@@ -83,12 +90,19 @@
       <button class="text" data-dialog="versions"><svg><use href="#info"/></svg>版本说明</button>
     </div>
     <div class="cards" role="radiogroup" aria-labelledby="choices">
+      <label class="card popup">
+        <input type="radio" name="target" value="popup" checked>
+        <span class="tile"><svg><use href="#popup"/></svg></span>
+        <span class="cardtext"><strong>iPhone 原生控制弹窗版</strong>
+        <span class="desc">支持降噪与通透控制，增加近距离配对提示和连接卡片。已在一副样机确认弹窗。</span>
+        <span class="meta">V310.1.865.11 <span>默认版</span></span></span>
+      </label>
       <label class="card">
         <input type="radio" name="target" value="upgrade">
         <span class="tile"><svg><use href="#sound"/></svg></span>
         <span class="cardtext"><strong>iPhone 原生控制版</strong>
         <span class="desc">在 iPhone 蓝牙设置中切换降噪与通透，同步耳机柄操作。</span>
-        <span class="meta">V310.1.865.11 <span>修改版</span></span></span>
+        <span class="meta">V310.1.865.11 <span>控制版</span></span></span>
       </label>
       <label class="card original">
         <input type="radio" name="target" value="rollback">
@@ -137,19 +151,19 @@
       <p>会。每耳完整保存 8 MiB。耳机逐区计算 SHA-256，网页只在校验一致时省去空白数据和两耳相同程序的重复传输。配对和校准数据仍分耳读取。备份过程不使用旧 ZIP 或下载的安装包。</p>
       <p>进度按已处理的数据量计算，可能跳跃。遇到非空区域会补读。校验失败或耳机拒绝写入时会停止，不会自动换用其他方式重试。</p></details>
       <details><summary><svg><use href="#info"/></svg>没有连接弹窗，还能用 iPhone 控制吗？<svg><use href="#down"/></svg></summary>
-      <p>可以。原生控制版的主要目标是用 iPhone 蓝牙设置切换降噪与通透，并同步耳机柄操作。网页会在备份后检查双耳的功能设置。弹窗和信息卡片还受耳机原有配置与手机配对状态影响，网页会保留原设置。</p>
+      <p>可以。两个修改版均保留 iPhone 蓝牙降噪与通透控制。默认弹窗版在运行时启用近距离配对提示和设备信息上报。原生控制版沿用耳机原有的功能设置。弹窗和信息卡片仍受配置完整性与手机配对状态影响。</p>
       <p>单项功能设置缺失或不同不会阻止安装。如果无法确认双耳身份、配置记录损坏或程序校验失败，网页仍会停止。</p></details>
       <details><summary><svg><use href="#info"/></svg>刷完后，iPhone 怎么重新配对？<svg><use href="#down"/></svg></summary>
       <p>先确认两耳实际运行的版本都正确，再断开刷机端。暂存、安装或重启期间不要取消配对。iPhone 此前配对过这副耳机时，在“设置”中打开“蓝牙”，点目标耳机右侧的资料按钮，选“忽略此设备”，再点“忽略设备”确认。首次配对可跳过此步。按耳机说明进入配对模式，再在 iPhone 蓝牙列表中点选它。</p>
-      <p>戴好两耳后再试降噪和通透。原案例还单独开启了设备信息上报，网页不会开启这项配置。仅因缺少弹窗或充电仓电量不常显，请勿重复刷写。完整验收步骤见“使用指南”。</p></details>
+      <p>戴好两耳后再试降噪和通透。弹窗版仅调整运行中的功能，不改写耳机保存的配置。仅因缺少弹窗或充电仓电量不常显，请勿重复刷写。完整验收步骤见“使用指南”。</p></details>
       <details><summary><svg><use href="#info"/></svg>支持哪些耳机和手机？<svg><use href="#down"/></svg></summary>
       <p>适用于第三方 AB1571AM Pro 3 的 A3065 配置。相同型号、平台和分区的其他固件通过只读检查后可备份。目标主控限已适配的 2026/10/12 15:44:12 构建。苹果原装 AirPods 和 Pro 2 不适用。请用支持蓝牙串口的桌面 Chrome 或安卓 Chrome 138 及以上版本。iPhone 浏览器无法直接刷写。</p></details>
       <details><summary><svg><use href="#restore"/></svg>版本不同，能否从备份恢复？<svg><use href="#down"/></svg></summary>
-      <p>允许当前固件与参考版本不同。仍需核实双耳身份、平台、分区、启动程序、DSP 和备份完整性。弹窗和信息上报的设置差异不会阻止安装。只安装本站提供的两份固定成品包，不会改写你的备份来生成固件。跨版本安装仅通过离线验证，不能保证能刷回其他版本。任意 BIN 和其他耳机的 ZIP 都不能安装。</p></details>
+      <p>允许当前固件与参考版本不同。仍需核实双耳身份、平台、分区、启动程序、DSP 和备份完整性。弹窗和信息上报的设置差异不会阻止安装。只安装本站提供的三份固定成品包，不会改写你的备份来生成固件。跨版本安装仅通过离线验证，不能保证能刷回其他版本。任意 BIN 和其他耳机的 ZIP 都不能安装。</p></details>
       <details><summary><svg><use href="#question"/></svg>刷写前需要准备什么？<svg><use href="#down"/></svg></summary>
       <p>两耳均需至少 60% 电量。请暂停播放、关闭其他耳机管理应用，保持双耳在仓外，靠近电脑或手机，页面始终在前台。请留足时间，写入中断可能导致耳机无法使用，没有经过验证的救砖方案。</p></details>
       <details><summary><svg><use href="#shield"/></svg>备份和固件如何处理？<svg><use href="#down"/></svg></summary>
-      <p>网页在本机读取两份各 8 MiB 的备份，对比设备返回的主控哈希。安装时只下载本站固定成品包并校验整包和主控，另外核对启动程序、DSP 和配置。ZIP 含配对与校准数据，请妥善保存，切勿分享。仅在你点击“上传排障包”后，才会提交你填写的联系方式和本次故障步骤、浏览器类型和主版本、切后台情况、双耳型号、版本、电量、程序校验值与差异位置、功能设置与信息上报字段的完整性检查结果、下载进度与中断原因、双耳配对状态、蓝牙指令编号和响应状态、写入进度。只有另行勾选，才会附上已核验的完整程序固件（启动程序、音频程序和主控程序），其中可能含厂商写入的标识。不会上传整机备份、设备配对密钥、校准区或手机的配对列表。仅用于本次排障，保留 7 天。浏览器不保存联系方式。</p></details>
+      <p>网页在本机读取两份各 8 MiB 的备份，对比设备返回的主控哈希。安装时只下载本站固定成品包并校验整包和主控，另外核对启动程序、DSP 和配置。ZIP 含配对与校准数据，请妥善保存，切勿分享。仅在你点击“上传排障包”后，才会提交你填写的联系方式和本次故障步骤、浏览器类型和主版本、切后台情况、双耳型号、版本、电量、程序校验值与差异位置、功能设置与信息上报字段的完整性检查结果、下载进度与中断原因、双耳配对状态、蓝牙指令编号和响应状态、写入进度。只有另行勾选，才会附上已核验的完整程序固件（启动程序、音频程序和主控程序），其中可能含厂商写入的标识。不会上传整机备份、设备配对密钥、校准区或手机的配对列表。仅用于本次排障，保留 7 天。浏览器不保存联系方式。</p><p>主站操作统计默认开启。可随时取消，浏览器会记住关闭选择。使用七天内有效的随机编号记录时间、平台、目标固件、步骤、进度和结果。主动提交排障包时，可以通过流程编号关联本次记录。</p></details>
       <details><summary><svg><use href="#question"/></svg>页面意外关闭，应该怎么办？<svg><use href="#down"/></svg></summary>
       <p>点过确认安装，或不确定是否提交时，请勿重复安装。等耳机重新连接，先核实两耳实际运行的版本。若尚未提交，仅当两耳已回到空闲状态、重新完整备份后查到暂存包都与同一成品包完全相同，才有“复核已有暂存”选项。它会再次校验，不重复写数据页。只写完一部分、两耳不同步或提示异常时，请停止操作并保留现场信息。</p></details>
     </div>
@@ -184,7 +198,7 @@
   <h3>操作步骤</h3>
   <ol>
     <li><strong>连接双耳</strong><p>在电脑或安卓手机的蓝牙设置里配对，再用 Chrome 打开本页。点“连接耳机”，从系统列表中选择自己的耳机。已经授权过的单一设备可以直接重连。</p></li>
-    <li><strong>预检并选择</strong><p>核对型号、固件版本和电量。想留档就点“只备份当前固件”。想安装时再选择目标版本，两种固件靠主控哈希区分。</p></li>
+    <li><strong>预检并选择</strong><p>核对型号、固件版本和电量。想留档就点“只备份当前固件”。默认选中弹窗版，也可以切换版本或暂不刷写。三种固件靠主控校验值区分。</p></li>
     <li><strong>备份并校验</strong><p>点“备份并检查”，保持亮屏，完成后保存双耳 ZIP 并确认已下载。若要恢复之前的版本，请在“从备份恢复主控”里选择这副耳机的旧 ZIP，核对目标。不要解压、修改或分享备份。</p></li>
     <li><strong>暂存并确认</strong><p>暂停播放并结束通话，全程保持网页在前台。确认风险后写入双耳暂存区，校验通过后单独确认安装。等耳机重启，再重新连接并复核双耳。</p></li>
   </ol>
@@ -212,7 +226,9 @@
 </dialog>
 <dialog id="versions" aria-labelledby="versionTitle">
   <h2 id="versionTitle">版本说明</h2>
-  <p>两个选项均为 V310.1.865.11 的固定成品包。网页从本站原样下载，分别校验整包与其中的主控。包内含参考设备的出厂标识字段，不包含两耳的完整配置区。名称和版本号相同也可能不兼容。</p>
+  <p>三个选项均为 V310.1.865.11 的固定成品包。网页从本站原样下载，分别校验整包与其中的主控。包内含参考设备的出厂标识字段，不包含两耳的完整配置区。名称和版本号相同也可能不兼容。</p>
+  <h3>iPhone 原生控制弹窗版 · 默认</h3><p>保留原生控制，在运行时调整近距离配对提示，设备信息完整加载后会向已连接的手机上报信息。保留原有配对与校准记录。已在一副样机逐耳读回并确认出现弹窗。实际效果取决于设备和配对状态，空间音频及持续仓电显示尚未确认。</p>
+  <small>弹窗包 SHA-256</small><code id="pHash"></code>
   <h3>iPhone 原生控制版</h3><p>在此前一副样机上，佩戴后可用 iPhone 切换降噪和通透，耳机柄操作也能同步。网页不修改设备信息上报设置，不保证出现配对弹窗或持续显示充电仓电量。</p>
   <small>升级包 SHA-256</small><code id="uHash"></code>
   <h3>原版固件</h3><p>仅供已刷上述修改版的双耳回退。恢复原版主控，保留 FB00 等设置。已在一副参考耳机上读回确认。</p>

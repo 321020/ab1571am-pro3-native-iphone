@@ -23,6 +23,13 @@ go build -trimpath -o pro3-diag .
 3. 参照 [systemd socket](deploy/pro3-diag.socket) 和 [服务定义](deploy/pro3-diag.service) 设置网络代理的本地组、二进制路径与权限。进程从 systemd 接收 Unix socket，状态目录为 `/var/lib/pro3diag`，权限 0700。服务不直接监听公网 TCP。
 4. [限流配置](deploy/00-pro3-diagnostics.conf) 位于 Nginx 的 HTTP 配置层。[报告入口](deploy/reports.location) 和 [附件入口](deploy/program.location) 是 HTTPS 站点内的精确路径。核对代理缓存、请求体落盘、日志、CORS、超时和限额，并在隔离环境验证拒绝未授权附件。示例不包含站点证书、域名管理或完整的虚拟主机配置。
 
+## 操作统计和 iOS 客户端
+
+- [流程入口](deploy/flow.location) 使用独立的限流区，添加到主站并在 CSP 的 connect-src 中加入同源 `/pro3/api/flow`。主站默认开启，可在页面独立关闭，同一浏览器记住退出状态。iOS 需用户主动开启。每次 POST 限 512 字节，固定字段、取值和 JSON 顺序。浏览器仅接受主站 Origin。iOS 的无 Origin 请求使用专用媒体类型，不开放浏览器跨域访问。客户端标记只用于选择解码方式，不能当作用户认证或成功证明。
+- 随机编号在客户端最多使用 7 天。服务端对操作统计中的安装编号和流程编号分域散列，只保留截断摘要。小时文件受目录权限保护，每小时最多 512 KiB，按最早的记录清理，最多保留 7 天。接收端记录北京时间对应的接收时刻，并按客户端次序还原时序。上传是尽力而为，网络故障、退出页面、限流或关闭统计都会造成观测缺失。
+- iOS 小报告使用 `application/vnd.helious.pro3.ios-v1+json`，附件使用 `application/vnd.helious.pro3.ios-v1.program`，操作统计使用 `application/vnd.helious.pro3.ios-v1.flow+json`。iOS 只报告实际取得的观测和固定故障类别，不构造浏览器协议轨迹。授权附件绑定来源和随机凭据。Swift 与 Go 共用[合成测试数据](../tests/ios-v1.contract.json)。
+- 开启统计并主动反馈时，报告可携带流程编号。联系方式仍独立加密。默认列表不展示联系方式。统计既不接收设备配对标识，也不接收固件内容。
+
 ## 网络与超时
 
 客户端小报告请求上限 90 秒，选填程序附件为 20 分钟。服务端在确认同一次反馈的随机凭据后才分配长时限，接收附件最多 21 分钟。反向代理还需允许较长的上行传输，参考两份 location 示例。仍限制请求大小、并发和保存数量，上传不因超时自动重发。
@@ -42,6 +49,9 @@ go build -trimpath -o pro3-diag .
 
 | 命令 | 作用 |
 | --- | --- |
+| `pro3-diag funnel` | 近七天各步骤到达、完成、失败、取消、离开和没有后续的流程数 |
+| `pro3-diag flows` | 最近 50 次流程和最后状态，附短期用户编号与流程编号 |
+| `pro3-diag flow RUN` | 按次序查看指定流程的接收时刻、耗时、动作、结果、进度和错误码 |
 | `pro3-diag inbox` | 查看待处理列表，不显示联系方式 |
 | `pro3-diag explain CODE` | 查看判定条件、最近的指令、双耳结果与附件状态 |
 | `pro3-diag verify-program CODE` | 在内存中解密并验证两耳 6 个程序分区 |
@@ -49,5 +59,7 @@ go build -trimpath -o pro3-diag .
 | `pro3-diag CODE` | 需跟进时，仅查看这条记录的联系方式与详情 |
 | `pro3-diag done CODE` | 标记已跟进，不发送消息 |
 | `pro3-diag delete CODE` | 删除该条反馈和程序附件 |
+
+在 `funnel` 或 `flows` 后可附加 `ios`、`desktop`、`android`、`web-ios` 或 `other`。同一流程失败后再成功，两种观察分别保留。统计把用户取消、暂停、离开或后台、一小时无后续、仅备份和待复核分列。浏览器的“保存”表示请求下载，不能证明文件已经落盘。仅双耳重启后复核成功计为已复核安装。随机编号不能还原实名人数。流程与报告均来自客户端，可能缺失或不准确。
 
 在获得对应上传授权后，管理员可使用 `pro3-diag program-archive CODE` 将六个程序文件打包输出到标准输出。仅在确需分析时通过受控管道处理。输出不含整机配置，不能作为恢复备份。服务外复制的文件不受自动清理控制，请按相同的使用范围和期限处理。

@@ -4,7 +4,7 @@ import XCTest
 @testable import EarbudCore
 
 final class ArchiveTests: XCTestCase {
-    #if os(macOS)
+    #if os(macOS) || os(Linux)
         func testPinnedDownloadsUsingAppTransport() async throws {
             guard ProcessInfo.processInfo.environment["EARBUD_VERIFY_DOWNLOADS"] == "1" else {
                 throw XCTSkip("Network checks run on an explicitly requested release rehearsal.")

@@ -1,7 +1,9 @@
-// V310.1.865.11, 2026/10/12 15:44:12 GMT +08:00. Both variants have the
+// V310.1.865.11, 2026/10/12 15:44:12 GMT +08:00. All three variants have the
 // same advertised version. Only the complete image hashes distinguish them.
 import {insist} from './evidence.mjs'
 import {downloadPackage,packageSize} from './download.mjs'
+export const POPUP_MCU = 'aa3d241e359d71d2694c5f9d62cdc700294e7d36bf95e12addab00c5eccbcfc9'
+export const POPUP_PACKAGE = 'e7bee70a00637fa4e72e6e1a6b1107690da82bfdce79e1c3d5fc928bd9fafbd6'
 export const ORIGINAL = '4618fb38ff33a8453ced99e3d797b6ebd5f841039748116d7cc2bf6c7a474fb4'
 export const PATCHED = '4e472427dbb9c277a4ea030b2bf383a53e2c030ebd10f5d624e0dbab48c7b9e7'
 export const UPGRADE = '5a9360a8abdda8231852985c5959d72b031e49bed0cdc84fa4b080e4b39796dc'
@@ -213,12 +215,20 @@ export async function checkStagedSnapshot(images, target) {
   return true
 }
 
-// These two immutable release files are the ONLY source of installation bytes.
+// These immutable release files are the ONLY source of installation bytes.
 // Device snapshots and imported ZIPs are used solely as evidence and for backup.
 const catalog=Object.freeze({
+  popup: Object.freeze({name:'pro3-apple-popup.fota.bin',packet:POPUP_PACKAGE,hash:POPUP_MCU}),
   upgrade: Object.freeze({name:'pro3-apple-native.fota.bin',packet:UPGRADE,hash:PATCHED}),
   rollback: Object.freeze({name:'pro3-original-rollback.fota.bin',packet:ROLLBACK,hash:ORIGINAL})
 })
+export function releaseFor(target) {
+  check(typeof target==='string'&&Object.hasOwn(catalog,target),'请选择本站提供的目标固件。')
+  return catalog[target]
+}
+export function targetForHash(hash) {
+  return Object.keys(catalog).find(key=>catalog[key].hash===hash)??null
+}
 const issued=new WeakMap()
 export function releaseURL(target) {
   check(Object.hasOwn(catalog,target),'请选择升级或回退。')
@@ -291,6 +301,6 @@ export async function prepareRelease(images,source,profile,target,restore,onDown
   issued.set(delivery,{source,target,hash:source.hash,version:source.version,channel:source.channel,
     state:source.state.join(','),url,
     activeCandidate:!stored && profile.knownBuild===true && profile.hardware?.boot===true &&
-      profile.hardware.dsp===true && [ORIGINAL,PATCHED].includes(source.hash)})
+      profile.hardware.dsp===true && targetForHash(source.hash)!==null})
   return delivery
 }

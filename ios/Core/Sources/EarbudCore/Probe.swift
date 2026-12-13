@@ -3,6 +3,8 @@ import Foundation
 /// A complete observation. Role 0 is the connected ear, role 1 is its peer.
 /// The order is not a left/right assignment or authorization to update.
 public struct ProbeResult: Equatable {
+    // Recognize the verified website build without adding an iOS installation target.
+    public static let popupHash = "aa3d241e359d71d2694c5f9d62cdc700294e7d36bf95e12addab00c5eccbcfc9"
     public static let originalHash = "4618fb38ff33a8453ced99e3d797b6ebd5f841039748116d7cc2bf6c7a474fb4"
     public static let patchedHash = "4e472427dbb9c277a4ea030b2bf383a53e2c030ebd10f5d624e0dbab48c7b9e7"
     public let levels: [Int]
@@ -33,9 +35,16 @@ private func dword(_ b: [UInt8], _ i: Int) -> Int {
 /// in the plan can be emitted. Timeouts and cancellation discard the instance.
 public struct Probe {
     private enum Command: Int {
-        case sdk = 0x0301, build = 0x1e08, destinations = 0x0d00, relay = 0x0d01
-        case channel = 0x0cd4, level = 0x0cd6, version = 0x1c07, states = 0x1c12
-        case partitions = 0x1c14, hash = 0x0431
+        case sdk = 0x0301
+        case build = 0x1e08
+        case destinations = 0x0d00
+        case relay = 0x0d01
+        case channel = 0x0cd4
+        case level = 0x0cd6
+        case version = 0x1c07
+        case states = 0x1c12
+        case partitions = 0x1c14
+        case hash = 0x0431
 
         var finalType: UInt8 {
             switch self {
@@ -88,7 +97,7 @@ public struct Probe {
         Query(.states, "读取双耳升级状态"),
         Query(.partitions, "检查双耳升级分区"),
         Query(.hash, "核对连接耳主控校验值"),
-        Query(.hash, "核对另一耳主控校验值", role: 1)
+        Query(.hash, "核对另一耳主控校验值", role: 1),
     ]
     private static let version = "V310.1.865.11"
     private static let sdk = "IoT_SDK_for_BT_Audio_V3.10.0.c43sp_YFY_1"
@@ -146,7 +155,8 @@ public struct Probe {
             while pending.count >= 4 {
                 let n = word(pending, 2) + 4
                 guard [5, 0x15].contains(pending[0]), (0x5a...0x5d).contains(pending[1]),
-                      (6...1024).contains(n) else { throw ProbeFailure("蓝牙回复帧格式异常。") }
+                    (6...1024).contains(n)
+                else { throw ProbeFailure("蓝牙回复帧格式异常。") }
                 if pending.count < n { break }
                 let packet = Array(pending.prefix(n))
                 pending.removeFirst(n)
@@ -223,7 +233,8 @@ public struct Probe {
             guard b.count == 20, b[0] == 0, b[1] == 0 else { throw ProbeFailure("无法核对双耳升级分区。") }
             for i in [2, 11] {
                 guard b[i] == 0, dword(b, i + 1) == 0x4b1000,
-                      (0x241000...0x33f000).contains(dword(b, i + 5)) else {
+                    (0x241000...0x33f000).contains(dword(b, i + 5))
+                else {
                     throw ProbeFailure("双耳升级分区位置或大小不匹配。")
                 }
             }

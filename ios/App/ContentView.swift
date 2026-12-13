@@ -11,8 +11,10 @@ struct ContentView: View {
     @State private var importer = false
     @State private var exporter = false
     @State private var approval: Approval?
+    @State private var awaitingConfirmation = false
     @State private var expanded = false
     @State private var reportOpen = false
+    @State private var feedback: SupportCase?
     private var waiting: Bool { model.pending != nil || model.journalError }
     private var dark: Bool { colors == .dark }
     private var surface: Color {
@@ -38,6 +40,18 @@ struct ContentView: View {
                             } else {
                                 hero
                                 notices
+                                if !model.working && !model.locked {
+                                    VStack(alignment: .leading, spacing: 6) {
+                                        Toggle(
+                                            "允许发送操作统计",
+                                            isOn: Binding(get: { model.sharing }, set: model.shareFlow)
+                                        )
+                                        .font(.subheadline.weight(.medium))
+                                        .accessibilityIdentifier("flow-consent")
+                                        Text("可选。用随机编号记录平台、时间、目标固件、步骤、进度和结果，最多保留 7 天。关闭即停止发送。另行提交排障包时会关联本次流程。")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }.padding(.horizontal, 4)
+                                }
                                 if let report = model.report { overview(report) }
                                 if !waiting && !model.locked {
                                     if model.phase == .connected && !model.saved { backupOnly }
@@ -78,11 +92,24 @@ struct ContentView: View {
         }
         .tint(dark ? Color(red: 0.73, green: 0.75, blue: 1) : Color.brand)
         .sheet(isPresented: $guide) { GuideView() }
-        .sheet(item: $approval) { request in
+        .sheet(item: $feedback) { failure in
+            FeedbackView(failure: failure, flow: model.flow, acknowledged: model.submitted)
+        }
+        .sheet(
+            item: $approval,
+            onDismiss: {
+                if awaitingConfirmation && (model.phase == .prepared || model.phase == .staged) {
+                    model.flow.record(.confirm, .cancel)
+                }
+                awaitingConfirmation = false
+            }
+        ) { request in
             ConfirmationView(
                 request: request, rechecking: model.rechecking, rapid: model.usesActive,
                 different: model.info?.known == false
             ) {
+                awaitingConfirmation = false
+                model.flow.record(.confirm, .ok, percent: 100)
                 approval = nil
                 if request.commit { model.install(request.item) } else { model.write(request.item) }
             }
@@ -118,8 +145,16 @@ struct ContentView: View {
     }
     @ViewBuilder private var notices: some View {
         if let text = model.issue {
-            Label(text, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
-                .foregroundStyle(dark ? Color.orange : Color(red: 0.53, green: 0.24, blue: 0.01)).panel()
+            VStack(alignment: .leading, spacing: 12) {
+                Label(text, systemImage: "exclamationmark.triangle.fill").font(.subheadline)
+                    .foregroundStyle(dark ? Color.orange : Color(red: 0.53, green: 0.24, blue: 0.01))
+                if model.feedbackSent {
+                    Label("小报告已收到，请等待开发者联系。", systemImage: "checkmark.circle.fill")
+                        .font(.subheadline).foregroundStyle(.green)
+                } else if let failure = model.failure, !model.working, !model.locked {
+                    Button("上传排障包") { feedback = failure }.secondaryAction()
+                }
+            }.panel()
         }
         if let item = model.completed {
             VStack(alignment: .leading, spacing: 9) {
@@ -185,7 +220,7 @@ struct ContentView: View {
             } else if model.phase == .check {
                 ProgressView()
             }
-            if model.mayStop {
+            if model.mayStop && model.phase != .download {
                 Button(model.working ? "停止检测" : "断开连接") { model.cancel() }.font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
@@ -301,7 +336,7 @@ struct ContentView: View {
         if [.backup, .download, .writing, .commit].contains(model.phase) {
             VStack(alignment: .leading, spacing: 14) {
                 Label(model.status, systemImage: "waveform.path").font(.headline)
-                if model.progress > 0 {
+                if model.progress > 0 || model.downloadState != nil {
                     ProgressView(value: model.progress)
                     HStack {
                         Text("\(Int(model.progress*100))%")
@@ -322,6 +357,13 @@ struct ContentView: View {
                 }
                 Text(model.locked ? "保持亮屏、双耳在仓外。不要切换应用、接听电话或播放音频。" : "请保持应用在前台。")
                     .font(.footnote).foregroundStyle(.secondary)
+                if let state = model.downloadState, !state.verified {
+                    Text(
+                        "\(state.bytes / 1024) / \(Firmware.fileSize / 1024) KiB · \(state.speed / 1024) KiB/s"
+                    )
+                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Button("暂停下载") { model.pauseDownload() }.secondaryAction()
+                }
                 if model.phase == .backup { Button("停止备份") { model.cancel() }.secondaryAction() }
             }.panel()
         } else if model.phase == .export {
@@ -329,10 +371,17 @@ struct ContentView: View {
                 Text("双耳备份已校验").font(.headline)
                 Text("每耳 8 MiB。ZIP 含配对和校准数据，请存到“我的 iPhone”，不要分享给他人。")
                     .font(.subheadline).foregroundStyle(.secondary)
-                Button("保存双耳备份") { exporter = true }.primaryAction()
+                Button("保存双耳备份") {
+                    model.flow.record(.save)
+                    exporter = true
+                }.primaryAction()
             }.panel()
         } else if model.phase == .connected && model.target != nil && model.info?.installationIssue == nil {
-            Button(model.saved ? "下载并校验成品包" : "备份并检查") {
+            if model.resumableBytes > 0 {
+                Text("已下载 \(model.resumableBytes / 1024) / \(Firmware.fileSize / 1024) KiB。断开连接或更换固件会清除下载进度。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Button(model.resumableBytes > 0 ? "继续下载" : model.saved ? "下载并校验成品包" : "备份并检查") {
                 if model.saved { model.download() } else { model.backup(only: false) }
             }.primaryAction()
         } else if model.phase == .prepared, let target = model.target {
@@ -345,6 +394,8 @@ struct ContentView: View {
                     Text(advice).font(.footnote).foregroundStyle(.secondary)
                 }
                 Button(model.rechecking ? "复核已有暂存" : "准备暂存") {
+                    awaitingConfirmation = true
+                    model.flow.record(.confirm)
                     approval = Approval(item: target, commit: false)
                 }.primaryAction()
             }.panel()
@@ -352,7 +403,11 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Label("双耳暂存校验通过", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
                 Text("尚未安装。请保持连接，确认后安装并重启双耳。").font(.subheadline)
-                Button("复核并安装") { approval = Approval(item: target, commit: true) }.primaryAction().disabled(
+                Button("复核并安装") {
+                    awaitingConfirmation = true
+                    model.flow.record(.confirm)
+                    approval = Approval(item: target, commit: true)
+                }.primaryAction().disabled(
                     model.pinging)
             }.panel()
         }

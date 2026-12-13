@@ -7,7 +7,7 @@ export const idleLimit = 180000
 const pauses = [2000,5000,10000]
 const temporary = new Set([408,425,429,500,502,503,504])
 const cache = new WeakMap()
-const allowed = new Set(['pro3-apple-native','pro3-original-rollback'].map(
+const allowed = new Set(['pro3-apple-popup','pro3-apple-native','pro3-original-rollback'].map(
   name=>'https://www.helious.xyz/pro3/packages/'+name+'.fota.bin'))
 
 // One short-lived key per active selection. No IndexedDB, service worker,

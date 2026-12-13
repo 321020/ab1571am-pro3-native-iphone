@@ -2,7 +2,7 @@
 // No external files, address inputs, generic writes, automatic retries or erase.
 import {fault,insist,note} from './evidence.mjs'
 import { frame } from './reader.mjs'
-import { ORIGINAL, PATCHED, UPGRADE, ROLLBACK, sha256, isIssuedRelease, activeCandidate, MODEL, BOOT, DSP } from './firmware.mjs'
+import { releaseFor, targetForHash, sha256, isIssuedRelease, activeCandidate, MODEL, BOOT, DSP } from './firmware.mjs'
 
 const START = 0x4b1000, LENGTH = 0x23f000, READY = 0x0311
 const VERSION = 'V310.1.865.11'
@@ -105,7 +105,7 @@ export async function inspect(link,{readOnly=false}={}) {
   const device = await info(link,readOnly)
   const hash = await checksum(link,0,false)
   insist(!/^([0f])\1{63}$/.test(hash),'设备未返回有效的主控校验值。','mcu-invalid',0)
-  check(readOnly || [ORIGINAL,PATCHED].includes(hash),'主控镜像不匹配。相同版本号的其他批次也无法刷写。')
+  check(readOnly || targetForHash(hash)!==null,'主控镜像不匹配。相同版本号的其他批次也无法刷写。')
   insist(await checksum(link,1,false)===hash,'双耳当前固件不一致，请停止操作。','mcu-pair')
   return {...device,hash}
 }
@@ -114,7 +114,7 @@ export function supportsPackage(device,profile) {
     !!profile.build && !!profile.sdk && /^[a-f0-9]{64}$/.test(device.hash)
 }
 export function testedSource(device,profile) {
-  return profile?.knownBuild === true && device.version===VERSION && [ORIGINAL,PATCHED].includes(device.hash)
+  return profile?.knownBuild === true && device.version===VERSION && targetForHash(device.hash)!==null
 }
 export function allowsActive(image,source,target) {
   return activeCandidate(image,source,target) && source.version===VERSION
@@ -125,10 +125,10 @@ export function backupEligible(device) {
   charged(device.levels)
 }
 export function eligible(device,target,profile) {
-  check(['upgrade','rollback'].includes(target),'尚未选择固件。')
-  check(supportsPackage(device,profile) || (!profile && [ORIGINAL,PATCHED].includes(device.hash) &&
+  const selected = releaseFor(target)
+  check(supportsPackage(device,profile) || (!profile && targetForHash(device.hash)!==null &&
     (!device.version || device.version===VERSION)), '尚未核对双耳型号，不能安装。')
-  check(device.hash!==(target==='upgrade'?PATCHED:ORIGINAL),'已在使用所选固件，无需重复刷写。')
+  check(device.hash!==selected.hash,'已在使用所选固件，无需重复刷写。')
   // 0101 is FW_MOVE_WORKING_AREA_COMPLETE after either direction. Before
   // programming, require the expected source and recheck blankMap on both.
   backupEligible(device)
@@ -242,10 +242,10 @@ export async function stage(link, target, image, initial, onProgress, sleep=wait
   check(mode==='active'||mode==='background','不支持的写入模式。')
   const foreground=mode==='active'
   if (foreground) check(!alreadyPresent && allowsActive(image,initial,target),
-    'Active 仅支持已核验的原版和原生控制版，以及空白暂存区。')
+    'Active 仅支持已核验的主控版本和空白暂存区。')
   const recovery=isIssuedRelease(image,initial,target)
   const bytes = new Uint8Array(image)
-  const expected = target==='upgrade' ? UPGRADE : ROLLBACK
+  const expected = releaseFor(target).packet
   check(bytes.length===LENGTH && await sha256(bytes)===expected,'暂存前固件包校验失败。')
   if (alreadyPresent) {
     check(recovery && initial.state.every(x=>x===0xffff),'不能复用未验证的暂存。')

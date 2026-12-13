@@ -32,11 +32,12 @@
 2. 在 iPhone 设置中连接两耳。回到 App 点“连接耳机”，确认授权、列出设备、双耳识别和电量显示。
 3. 首轮真机测试建议只做检测和备份。把 ZIP 存到“我的 iPhone”，检查能否重新载入。不要发送备份文件。
 4. 仅在有备用样机并了解失败风险时测试写入。保持双耳电量充足，暂停播放，结束通话，保持前台。写入后单独确认安装，重启后重新连接复核。如果结果不明确，只做复核，不要重复提交。
-5. 反馈 iPhone 型号、iOS 版本、App 构建号、失败步骤和错误文字。请遮盖设备名称、蓝牙地址、序列号和个人信息。
+5. 可在下载时暂停和继续。发生失败可以主动提交小报告并填写联系方式，程序附件另行勾选。无需发送 ZIP。操作统计默认关闭。
 
 ## 供内部测试负责人核对
 
 - 版本名不等于安装结果。两个成品包可能有相同的版本号，复核还需要实际主控校验值和两耳完成状态。
 - 使用系统 HTTPS，使用 CryptoKit 计算 SHA-256 完整性摘要。没有自建加密通信协议。由账户持有人按实际软件、固件和分发地区完成 Apple 出口合规问答。
-- 诊断报告和 ZIP 由用户决定是否导出。ZIP 含敏感的设备数据，不收集原始备份进行反馈。
+- 分享文本、导出 ZIP、操作统计和故障反馈相互独立。ZIP 含敏感数据，反馈不上传整机镜像。程序固件只有用户另行勾选后才会发送。
+- 对照 [Apple 数据类型说明](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacycollecteddatatypes/nsprivacycollecteddatatype)及[隐私详情](https://developer.apple.com/app-store/app-privacy-details/)复核 App Store Connect 披露。清单包含电子邮箱、电话、其他联系方式、客户支持、其他数据（程序附件）、产品交互、诊断、性能与临时安装编号。因反馈可关联本次流程，按可关联用户声明。用途为 App 功能，统计所用类别还包括分析。无跨公司追踪或广告用途。
 - 请按 [Apple 的测试信息说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-test-information/) 填写 Beta 描述和反馈邮箱，再按[内部测试员说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)分配构建。内部专用构建不用于外部测试或正式销售。

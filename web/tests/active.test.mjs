@@ -6,10 +6,11 @@ import {createHash} from 'node:crypto'
 import {setImmediate as turn} from 'node:timers/promises'
 import {Link} from '../dist/serial.mjs'
 import {stage,allowsActive,backupEligible} from '../dist/fota.mjs'
-import {PATCHED,ORIGINAL,prepareRelease,releaseURL} from '../dist/firmware.mjs'
+import {releaseFor,prepareRelease,releaseURL} from '../dist/firmware.mjs'
 
 const {PRO3_CONNECTED,PRO3_PEER,PRO3_UPGRADE,PRO3_ROLLBACK}=process.env
 const skip=![PRO3_CONNECTED,PRO3_PEER,PRO3_UPGRADE,PRO3_ROLLBACK].every(Boolean)
+const packages={upgrade:PRO3_UPGRADE,rollback:PRO3_ROLLBACK,popup:process.env.PRO3_POPUP}
 const base=0x4b1000,N=2355200
 const digest=bytes=>createHash('sha256').update(bytes).digest()
 const le=x=>[x&255,x>>>8]
@@ -17,7 +18,7 @@ const buffer=n=>Buffer.alloc(n,255)
 const erasedBlock=buffer(4096)
 const fail=()=>{throw new Error('unexpected I/O')}
 test('Active never accepts an arbitrary image, disabled source, existing staged recovery, or unknown mode',async()=>{
- const source={hash:ORIGINAL,version:'V310.1.865.11',state:[257,257],channel:1}
+ const source={hash:releaseFor('rollback').hash,version:'V310.1.865.11',state:[257,257],channel:1}
  const other=new Uint8Array(N)
  assert.equal(allowsActive(other,source,'upgrade'),false)
  for(const [mode,stored] of [['active',false],['active',true],['adaptive',false],[1,false]]){
@@ -25,16 +26,15 @@ test('Active never accepts an arbitrary image, disabled source, existing staged 
  }
 })
 
-async function issue(t,target='upgrade',profilePatch={},stored=false,levels=[92,89]) {
+async function issue(t,target='upgrade',profilePatch={},stored=false,levels=[92,89],origin=target==='rollback'?'upgrade':'rollback') {
  const pair=[PRO3_CONNECTED,PRO3_PEER].map(fn=>new Uint8Array(readFileSync(fn)))
- const pkg=readFileSync(target==='upgrade'?PRO3_UPGRADE:PRO3_ROLLBACK)
- const rollback=target==='rollback'
- if(rollback)for(const b of pair)b.set(readFileSync(PRO3_UPGRADE).subarray(4096),0x1ca000)
+ const pkg=readFileSync(packages[target])
+ if(origin!=='rollback')for(const b of pair)b.set(readFileSync(packages[origin]).subarray(4096),0x1ca000)
  if(stored)for(const b of pair)b.set(pkg,base)
  const profile={model:'A3065',peer:new Uint8Array([5,6]),knownBuild:true,sdk:'test',build:'verified',
   hardware:{boot:true,dsp:true},...profilePatch}
  const state=stored?65535:257
- const source={hash:rollback?PATCHED:ORIGINAL,channel:1,version:'V310.1.865.11',state:[state,state],levels}
+ const source={hash:releaseFor(origin).hash,channel:1,version:'V310.1.865.11',state:[state,state],levels}
  const mock=t.mock.method(globalThis,'fetch',async (url,opts)=>{
   assert.equal(url,releaseURL(target));assert.equal(opts.method,'GET')
   return {ok:true,status:200,url,headers:{get:()=>String(pkg.length)},arrayBuffer:async()=>Uint8Array.from(pkg).buffer}
@@ -230,6 +230,24 @@ test('Active handles both directions, ordered and shuffled responses, exact byte
    assert.equal(pair.swaps,1);assert.deepEqual(pair.order,[4,4])
    assert.equal(pair.peak,4);assert.equal(pair.progress.at(-1),13216)
    assert.equal(pair.delays.includes(210),false)
+   await pair.task.commit(()=>{})
+   assert.equal(pair.commits,1)
+   await assert.rejects(pair.task.commit(fail),/已使用/)
+  }finally{pair.release()}
+ }
+})
+test('popup to and from both prior releases stages exact bytes, requires explicit commit and rejects a second commit',
+ {skip:skip||!packages.popup},async t=>{
+ for(const origin of Object.keys(packages))for(const target of Object.keys(packages)){
+  if(target===origin||![target,origin].includes('popup'))continue
+  const fixture=await issue(t,target,{},false,[81,80],origin)
+  assert.equal(allowsActive(fixture.image,fixture.source,target),true)
+  const pair=new Pair(fixture,'shuffled')
+  try{
+   await pair.run()
+   assert.equal(pair.commits,0)
+   assert.equal(pair.swaps,1)
+   for(const part of pair.parts)assert.deepEqual(part,fixture.pkg)
    await pair.task.commit(()=>{})
    assert.equal(pair.commits,1)
    await assert.rejects(pair.task.commit(fail),/已使用/)

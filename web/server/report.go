@@ -25,30 +25,31 @@ type Point struct {
 	Sec  int    `json:"s"`
 }
 type Report struct {
-	V        int       `json:"v"`
-	Web      int       `json:"web"`
-	Source   string    `json:"source"`
-	Platform string    `json:"platform"`
-	Browser  string    `json:"browser"`
-	Issue    string    `json:"issue"`
-	Step     string    `json:"step"`
-	Mode     string    `json:"mode"`
-	Target   string    `json:"target"`
-	Percent  int       `json:"percent"`
-	Seconds  int       `json:"seconds"`
-	ZIP      bool      `json:"zip"`
-	Model    string    `json:"model"`
-	Version  string    `json:"version"`
-	Build    string    `json:"build"`
-	SDK      string    `json:"sdk"`
-	Sample   string    `json:"sample"`
-	Binding  string    `json:"binding"`
-	Command  string    `json:"command"`
-	A        Ear       `json:"a"`
-	B        Ear       `json:"b"`
-	Trace    []Point   `json:"trace"`
-	Debug    *Evidence `json:"debug,omitempty"`
-	Extra    *Extra    `json:"extra,omitempty"`
+	V        int        `json:"v"`
+	Web      int        `json:"web"`
+	Source   string     `json:"source"`
+	Platform string     `json:"platform"`
+	Browser  string     `json:"browser"`
+	Issue    string     `json:"issue"`
+	Step     string     `json:"step"`
+	Mode     string     `json:"mode"`
+	Target   string     `json:"target"`
+	Percent  int        `json:"percent"`
+	Seconds  int        `json:"seconds"`
+	ZIP      bool       `json:"zip"`
+	Model    string     `json:"model"`
+	Version  string     `json:"version"`
+	Build    string     `json:"build"`
+	SDK      string     `json:"sdk"`
+	Sample   string     `json:"sample"`
+	Binding  string     `json:"binding"`
+	Command  string     `json:"command"`
+	A        Ear        `json:"a"`
+	B        Ear        `json:"b"`
+	Trace    []Point    `json:"trace"`
+	Debug    *Evidence  `json:"debug,omitempty"`
+	Extra    *Extra     `json:"extra,omitempty"`
+	IOS      *IOSDetail `json:"ios,omitempty"`
 }
 type Saved struct {
 	Time         int64  `json:"time"`
@@ -61,6 +62,7 @@ type Saved struct {
 }
 
 const original = "4618fb38ff33a8453ced99e3d797b6ebd5f841039748116d7cc2bf6c7a474fb4"
+const popup = "aa3d241e359d71d2694c5f9d62cdc700294e7d36bf95e12addab00c5eccbcfc9"
 const patched = "4e472427dbb9c277a4ea030b2bf383a53e2c030ebd10f5d624e0dbab48c7b9e7"
 const boot = "d317425d5cd7a0525fd80c719fb3caef9474b8bd50d93c19794cabba7275de28"
 const dsp = "5f4f3e3da51cfd62163b7f1234fccc8123a3b89bd520ed7cf254ba3df022e469"
@@ -113,9 +115,9 @@ func decode(raw []byte) (Report, error) {
 	if err != nil || !bytes.Equal(clean, raw) {
 		return Report{}, bad
 	}
-	if p.V != 1 || !in(p.Web, 8, 14) || !p.validExtra() || (p.Web >= 11 && !p.Debug.valid()) || (p.Web < 11 && p.Debug != nil) || !one(p.Source, "web zip live") || !one(p.Platform, "desktop android ios other") ||
+	if p.V != 1 || !in(p.Web, 8, 14) || !p.validExtra() || !p.validClient() || !one(p.Platform, "desktop android ios other") ||
 		!one(p.Browser, "chrome edge other") || !one(p.Issue, issues) || !one(p.Step, steps) ||
-		!one(p.Mode, "none fast full active background resume") || !one(p.Target, "none upgrade rollback") ||
+		!one(p.Mode, "none fast full active background resume") || !one(p.Target, "none popup upgrade rollback") || (p.Target == "popup" && (p.Web != 14 || p.Source == "ios")) ||
 		p.Seconds < 0 || p.Seconds > 86400 || p.Percent < 0 || p.Percent > 100 || !model.MatchString(p.Model) ||
 		!version.MatchString(p.Version) || !build.MatchString(p.Build) || !sdk.MatchString(p.SDK) ||
 		!one(p.Sample, "- ff zero equal different") || !one(p.Binding, "- same distinct missing") ||
@@ -146,7 +148,9 @@ func family(s string) string {
 	case original:
 		return "实测原版"
 	case patched:
-		return "实测修改版"
+		return "实测原生控制版"
+	case popup:
+		return "实测弹窗版"
 	}
 	return "未收录 " + short(s)
 }
@@ -203,6 +207,9 @@ func featureLine(ear string, e Ear, bits string) string {
 
 func replay(p Report) []string {
 	out := append(detail(p), pairingSummary(p)...)
+	if p.IOS != nil {
+		out = append(out, p.IOS.description())
+	}
 	add := func(s string) { out = append(out, s) }
 	if p.Extra != nil && p.Extra.Transfer != nil {
 		d := p.Extra.Transfer

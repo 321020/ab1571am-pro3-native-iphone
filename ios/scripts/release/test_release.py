@@ -45,6 +45,15 @@ class GuardTests(unittest.TestCase):
     def test_privacy_manifest_and_iphone_product(self):
         data = (tf.ROOT / "Config" / "PrivacyInfo.xcprivacy").read_bytes()
         tf.verify_privacy(data)
+        for field, value in [("Linked", False), ("Tracking", True), ("Purposes", [])]:
+            changed = plistlib.loads(data)
+            changed["NSPrivacyCollectedDataTypes"][0]["NSPrivacyCollectedDataType" + field] = value
+            with self.assertRaises(ReleaseError):
+                tf.verify_privacy(plistlib.dumps(changed))
+        changed = plistlib.loads(data)
+        changed["NSPrivacyCollectedDataTypes"].pop()
+        with self.assertRaises(ReleaseError):
+            tf.verify_privacy(plistlib.dumps(changed))
         changed = plistlib.loads(data)
         changed["NSPrivacyTracking"] = True
         with self.assertRaises(ReleaseError):

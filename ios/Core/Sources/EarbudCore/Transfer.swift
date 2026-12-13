@@ -123,7 +123,7 @@ extension Wire {
                 let a = pages[sent * 2]
                 let b = pages[sent * 2 + 1]
                 let packet: [UInt8] = [0, 2] + a.record + b.record
-                try await send(0x402, packet, session: true)
+                try await send(0x402, packet, session: true, role: pass, offset: a.offset)
                 waiting[a.offset] = sent
                 sent += 1
             }

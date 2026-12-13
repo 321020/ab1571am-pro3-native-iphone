@@ -33,6 +33,30 @@ struct BackupDocument: FileDocument {
     }
 }
 
+/// A revocable, short-lived choice. This file is independent of pending.json.
+enum FlowPreference {
+    private static func location() throws -> URL {
+        let fm = FileManager.default
+        let base = try fm.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        var folder = base.appendingPathComponent("Usage", isDirectory: true)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try folder.setResourceValues(flags)
+        return folder.appendingPathComponent("choice.json")
+    }
+    static func read() -> Data? { try? Data(contentsOf: location()) }
+    static func write(_ data: Data?) throws {
+        let file = try location()
+        if let data {
+            try data.write(to: file, options: [.atomic, .completeFileProtection])
+        } else if FileManager.default.fileExists(atPath: file.path) {
+            try FileManager.default.removeItem(at: file)
+        }
+    }
+}
+
 /// Keep the minimum necessary receipt across a reboot or a lost callback.
 /// Neither an unreadable receipt nor a write failure may authorize a new submit.
 enum ReceiptStore {

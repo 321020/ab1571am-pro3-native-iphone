@@ -165,12 +165,16 @@ def verify_privacy(data):
     manifest = plistlib.loads(data)
     # HTTPS downloads and tutorial access may create server access logs.
     types = manifest.get("NSPrivacyCollectedDataTypes", [])
-    expected = {"NSPrivacyCollectedDataTypeOtherDiagnosticData", "NSPrivacyCollectedDataTypeProductInteraction"}
+    base = "NSPrivacyCollectedDataType"
+    analytics = {"OtherDiagnosticData", "ProductInteraction", "DeviceID", "PerformanceData"}
+    support = {"EmailAddress", "PhoneNumber", "OtherUserContactInfo", "CustomerSupport", "OtherDataTypes"}
+    expected = {base + name: [base + "PurposeAppFunctionality"] +
+                ([base + "PurposeAnalytics"] if name in analytics else []) for name in analytics | support}
     require(manifest.get("NSPrivacyTracking") is False and manifest.get("NSPrivacyTrackingDomains") == []
-            and len(types) == 2 and {row.get("NSPrivacyCollectedDataType") for row in types} == expected
+            and len(types) == len(expected) and {row.get(base) for row in types} == set(expected)
             and all(row.get("NSPrivacyCollectedDataTypeTracking") is False and
                     row.get("NSPrivacyCollectedDataTypeLinked") is True and
-                    row.get("NSPrivacyCollectedDataTypePurposes") == ["NSPrivacyCollectedDataTypePurposeAppFunctionality"]
+                    row.get(base + "Purposes") == expected[row[base]]
                     for row in types)
             and isinstance(manifest.get("NSPrivacyAccessedAPITypes"), list),
             "Review the app privacy manifest before release.")

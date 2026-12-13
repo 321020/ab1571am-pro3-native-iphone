@@ -49,6 +49,35 @@ final class EarbudLabUITests: XCTestCase {
         XCTAssertFalse(app.buttons["复核并安装"].exists)
     }
 
+    @MainActor func testFailureReportIsOptionalAndRequiresContact() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments.append("--simulate-pro3-failure")
+        app.launch()
+        let button = app.buttons["上传排障包"]
+        XCTAssertTrue(button.waitForExistence(timeout: 18))
+        reveal(button, in: app)
+        capture(app, "05 Failure")
+        button.tap()
+        let field = app.textFields["support-contact"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.switches["support-program"].exists)
+        let submit = app.buttons["support-submit"]
+        XCTAssertTrue(submit.exists)
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertFalse(app.buttons["重试提交"].exists)
+        capture(app, "06 Opt-in report")
+        field.tap()
+        field.typeText("Test_123")
+        XCTAssertTrue(submit.isEnabled)
+        if app.buttons["收起键盘"].isHittable { app.buttons["收起键盘"].tap() }
+        let decline = app.buttons["暂不上传"]
+        reveal(decline, in: app)
+        decline.tap()
+        XCTAssertTrue(button.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["确认安装"].exists)
+    }
+
     @MainActor func testFreeSampleReport() {
         let app = open()
         func containing(_ text: String) -> XCUIElement {

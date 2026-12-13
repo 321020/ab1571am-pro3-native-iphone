@@ -7,6 +7,27 @@ import (
 	"time"
 )
 
+func TestPopupFlowReference(t *testing.T) {
+	p, err := decode(caseData(t, "web14-interrupted.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Target = "popup"
+	p.Extra.Run = strings.Repeat("a", 32)
+	p.A.MCU = popup
+	p.B.MCU = popup
+	s := &storage{dir: t.TempDir(), key: &testKey(t).PublicKey}
+	id := register(t, s, p)
+	r, err := load(s.dir, id)
+	if err != nil || r.Payload.Extra.Run != p.Extra.Run || r.Payload.Target != "popup" || !strings.Contains(family(r.Payload.A.MCU), "弹窗") {
+		t.Fatal(err)
+	}
+	p.Extra.Run = "user@example.invalid"
+	if _, err = decode(json12(t, p)); err == nil {
+		t.Fatal("freeform reference accepted")
+	}
+}
+
 func TestWeb14DownloadDiagnostics(t *testing.T) {
 	key := testKey(t)
 	for _, name := range caseNames("web14-") {

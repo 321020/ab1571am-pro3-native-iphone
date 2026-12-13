@@ -1,4 +1,4 @@
-import { sha256, verifySnapshot, ORIGINAL, PATCHED, verifyHardware } from './firmware.mjs'
+import { sha256, verifySnapshot, targetForHash, verifyHardware } from './firmware.mjs'
 
 import {fault} from './evidence.mjs'
 const encoder = new TextEncoder()
@@ -173,7 +173,7 @@ export async function readDiagnosticArchive(file) {
 export async function readArchive(file,observe) {
   const {images,hash}=await readDiagnosticArchive(file)
   if (observe) await observe(images)
-  const target=hash===ORIGINAL?'rollback':hash===PATCHED?'upgrade':null
+  const target=targetForHash(hash)
   // The archived data supplies no bytes to the installer.
   if(target) await verifyHardware(images,hash)
   return {images,hash,target}

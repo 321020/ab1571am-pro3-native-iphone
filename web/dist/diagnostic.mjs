@@ -1,6 +1,6 @@
 // Only fixed, non-identifying observations may enter this object.
 // The UI never serializes an Error, profile, transport, archive, UUID or raw response.
-import {ORIGINAL,PATCHED,BOOT,DSP,sha256,inspectConfigPair} from './firmware.mjs'
+import {ORIGINAL,PATCHED,POPUP_MCU,targetForHash,BOOT,DSP,sha256,inspectConfigPair} from './firmware.mjs'
 import {capturePrograms} from './programs.mjs'
 import {newEvidence,programMap} from './evidence.mjs'
 export const reportURL='https://www.helious.xyz/pro3/api/report'
@@ -58,7 +58,7 @@ export function deviceIssue(r) {
  if([r.a,r.b].some(e=>e.boot!==unknown&&e.boot!==BOOT||e.dsp!==unknown&&e.dsp!==DSP))return 'D112'
  if(['same','missing'].includes(r.binding))return 'D203'
  if(['ff','zero','equal'].includes(r.sample)&&r.binding!=='distinct')return 'D201'
- if(r.a.mcu!==unknown && ![ORIGINAL,PATCHED].includes(r.a.mcu))return 'D305'
+ if(r.a.mcu!==unknown && !targetForHash(r.a.mcu))return 'D305'
  return 'D000'
 }
 export function classify(err,step) {
@@ -90,7 +90,7 @@ export function classify(err,step) {
 const writing=new Set(['staging','first','second','switch','verify','staged','committing'])
 const sampleText={ff:'两耳抽样页均为空白（FF）',zero:'两耳抽样页均为零',equal:'两耳抽样内容相同',different:'两耳抽样内容不同','-':'未检查'}
 const bindingText={distinct:'两耳识别记录可区分',same:'两耳识别记录相同',missing:'缺少有效的双耳识别记录','-':'未核对识别记录'}
-const firmwareName=hash=>hash===ORIGINAL?'原版主控':hash===PATCHED?'修改版主控':hash===unknown?'未核实主控':'其他主控'
+const firmwareName=hash=>hash===ORIGINAL?'原版主控':hash===POPUP_MCU?'原生控制弹窗版':hash===PATCHED?'修改版主控':hash===unknown?'未核实主控':'其他主控'
 export function advice(r) {
  const [title,action]=reasons[r.issue]
  const items=configFindings(r)
@@ -170,7 +170,7 @@ export function newReport(source) {
     attach=undefined
     if(r.a.mcu==='-' || r.a.mcu!==r.b.mcu)return
     attach=await capturePrograms(images,r)
-    if([ORIGINAL,PATCHED].includes(r.a.mcu))return
+    if(targetForHash(r.a.mcu))return
     const map=await programMap(images[0],sha256)
     for(const i of [0,1])evidence.observe('blocks',i,map)
   }catch{}

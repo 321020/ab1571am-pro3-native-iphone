@@ -9,7 +9,33 @@ final class FirmwareModel: ObservableObject {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var choices = [BluetoothProbe.Choice]()
     @Published private(set) var status = "先在 iPhone 的蓝牙设置中连接双耳。"
-    @Published private(set) var issue: String?
+    @Published private(set) var issue: String? {
+        didSet {
+            if issue == nil {
+                failure = nil
+                feedbackSent = false
+            }
+        }
+    }
+    @Published private(set) var failure: SupportCase?
+    @Published private(set) var feedbackSent = false
+    @Published private(set) var downloadState: DownloadProgress?
+    @Published private(set) var resumableBytes = 0
+    private var transfer: PackageDownload?
+    private var lastDownload: DownloadProgress?
+    private var activeStep: FailureStage = .connect
+    private var sessionStarted = Date()
+    private var radioStep: OperationFlow.Step?
+    private var stageFast: Bool?
+    private var wasRechecking = false
+    private(set) lazy var flow = OperationFlow(
+        saved: FlowPreference.read(), reviewing: pending != nil,
+        store: FlowPreference.write)
+    @Published private(set) var sharing = false
+    func shareFlow(_ enabled: Bool) {
+        flow.allow(enabled)
+        sharing = flow.runID != nil
+    }
     @Published private(set) var info: Inspection?
     @Published private(set) var sample = false
     @Published private(set) var target: Firmware?
@@ -54,7 +80,43 @@ final class FirmwareModel: ObservableObject {
         return "自动快速备份和写入。网页参考用时 10–15 分钟，iPhone 以实际进度为准。"
     }
 
-    init() { reloadReceipt() }
+    init() {
+        reloadReceipt()
+        sharing = flow.runID != nil
+        #if DEBUG && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("--simulate-pro3-failure") {
+                notice("未能连接耳机的诊断服务。", at: .connect)
+            }
+        #endif
+    }
+
+    private func context(_ message: String, at step: FailureStage) -> SupportCase {
+        SupportCase(
+            stage: step, message: message, evidence: session?.support ?? SupportEvidence(),
+            target: target ?? pending?.target, fraction: progress,
+            seconds: Date().timeIntervalSince(sessionStarted),
+            fast: stageFast ?? info?.fast, rechecking: wasRechecking,
+            transfer: lastDownload, run: flow.runID)
+    }
+    private func notice(_ message: String?, at step: FailureStage) {
+        issue = message
+        failure = message.map { context($0, at: step) }
+        if let failure { flow.fail(failure) }
+        feedbackSent = false
+    }
+    func submitted(_ id: UUID) {
+        guard failure?.id == id else { return }
+        failure = nil
+        feedbackSent = true
+    }
+    private func resetDownload() {
+        transfer = nil
+        lastDownload = nil
+        downloadState = nil
+        resumableBytes = 0
+        stageFast = nil
+        wasRechecking = false
+    }
     private func reloadReceipt() {
         do {
             pending = try ReceiptStore.load()
@@ -62,11 +124,23 @@ final class FirmwareModel: ObservableObject {
             if pending != nil { status = "请等待耳机重启并重新连接，然后复核安装。" }
         } catch {
             journalError = true
-            issue = "本机存在无法读取的安装记录。请解锁 iPhone 后重新打开，切勿重复安装。"
+            notice("本机存在无法读取的安装记录。请解锁 iPhone 后重新打开，切勿重复安装。", at: .reboot)
         }
     }
 
     private func display(_ text: String, _ fraction: Double) {
+        if phase == .writing {
+            let step: OperationFlow.Step? =
+                text.contains("写入第一耳")
+                ? .first
+                : text.contains("切换连接耳")
+                    ? .switching : text.contains("写入第二耳") ? .second : text.contains("复核两耳暂存包") ? .verify : nil
+            if let step, step != radioStep {
+                if let radioStep { flow.record(radioStep, .ok, percent: 100) }
+                flow.record(step)
+                radioStep = step
+            }
+        }
         let linear = (phase == .backup && info?.fast == false) || (phase == .writing && !rechecking)
         if !linear || fraction <= 0 || fraction == 0.5 || fraction >= 1 {
             intervalStart = nil
@@ -86,6 +160,7 @@ final class FirmwareModel: ObservableObject {
         }
         status = text
         progress = min(1, max(0, fraction))
+        if [.backup, .download, .writing].contains(phase) { flow.progress(Int(progress * 100)) }
     }
     private func transition(_ value: Phase, _ text: String) {
         phase = value
@@ -103,6 +178,7 @@ final class FirmwareModel: ObservableObject {
 
     private func stopLink(_ text: String, clearInfo: Bool = true) {
         generation = UUID()
+        resetDownload()
         task?.cancel()
         task = nil
         heartbeat?.cancel()
@@ -121,9 +197,17 @@ final class FirmwareModel: ObservableObject {
     }
     private func problem(_ text: String) {
         let caution = locked
+        let step: FailureStage = pending != nil ? (phase == .commit ? .sent : .reboot) : activeStep
+        let diagnostic = context(text, at: step)
+        if phase == .writing, let radioStep {
+            flow.record(radioStep, .fail, percent: Int(progress * 100), failure: diagnostic)
+        }
+        flow.fail(diagnostic)
         stopLink("已断开检测连接。")
         reloadReceipt()
         if journalError { return }
+        failure = diagnostic
+        feedbackSent = false
         if pending != nil {
             issue = text + " 安装结果尚未确认。只可重连复核，切勿重复提交。"
         } else if caution {
@@ -132,9 +216,16 @@ final class FirmwareModel: ObservableObject {
             issue = text
         }
     }
-    private func perform(_ next: Phase, _ title: String, action: @escaping @MainActor () async throws -> Void) {
+    private func perform(
+        _ next: Phase, _ title: String, step: FailureStage,
+        action: @escaping @MainActor () async throws -> Void
+    ) {
         guard task == nil else { return }
         issue = nil
+        activeStep = step
+        if let action = OperationFlow.Step(rawValue: step.rawValue) {
+            flow.record(action, target: target ?? pending?.target, backupOnly: next == .backup && target == nil)
+        }
         transition(next, title)
         let id = generation
         task = Task { [weak self] in
@@ -148,12 +239,17 @@ final class FirmwareModel: ObservableObject {
     }
     func cancel() {
         guard mayStop else { return }
+        if foreground, let action = OperationFlow.Step(rawValue: activeStep.rawValue) {
+            flow.record(action, .cancel, percent: Int(progress * 100))
+        }
         stopLink("已断开连接，未提交安装。")
         issue = nil
         reloadReceipt()
     }
     func scene(_ phase: ScenePhase) {
         foreground = phase == .active
+        if foreground { sharing = flow.runID != nil }
+        if phase == .background { flow.leave() }
         if phase == .background && self.phase != .idle {
             if locked { problem("应用已进入后台，通信停止。") } else { cancel() }
         }
@@ -174,6 +270,9 @@ final class FirmwareModel: ObservableObject {
         completed = nil
         reloadReceipt()
         guard !journalError else { return }
+        sessionStarted = Date()
+        activeStep = .connect
+        flow.record(.connect, target: pending?.target ?? target)
         let link = BluetoothProbe()
         radio = link
         let id = generation
@@ -204,21 +303,26 @@ final class FirmwareModel: ObservableObject {
         radio?.select(id)
     }
     private func check(_ link: BluetoothProbe) {
+        flow.record(.connect, .ok, percent: 100)
         let s = EarbudSession(link: link)
         session = s
-        perform(.check, "正在检测双耳") { [self] in
+        perform(.check, "正在检测双耳", step: .inspect) { [self] in
             let result = try await s.inspect(progress: display)
             try Task.checkCancellation()
             info = result
+            flow.record(.inspect, .ok, percent: 100)
             if result.current == target || result.installationIssue != nil {
                 target = nil
                 reference = nil
             }
             if let receipt = pending {
+                flow.record(.reboot, target: receipt.target)
                 try await s.verify(receipt)
                 try ReceiptStore.verified(receipt)
                 pending = nil
                 completed = receipt.target
+                flow.record(.reboot, .ok, percent: 100)
+                flow.record(.complete, .ok, percent: 100)
                 stopLink("两耳均已安装" + receipt.target.title + "。", clearInfo: false)
             } else {
                 if let reference {
@@ -228,7 +332,12 @@ final class FirmwareModel: ObservableObject {
                 } else {
                     transition(.connected, "已核对两耳主控和型号。")
                 }
-                issue = result.backupIssue ?? result.installationIssue
+                activeStep = .hardware
+                notice(result.backupIssue ?? result.installationIssue, at: .hardware)
+                if issue == nil {
+                    flow.record(.hardware, .ok, percent: 100)
+                    flow.record(.ready, .ok, percent: 100)
+                }
             }
         }
     }
@@ -237,6 +346,8 @@ final class FirmwareModel: ObservableObject {
         if phase == .idle && maySelect {
             if reference != nil { status = "先在 iPhone 蓝牙设置中连接双耳，再开始检测。" }
             reference = nil
+            resetDownload()
+            flow.record(.choose, .ok, target: item)
             target = item
             return
         }
@@ -244,7 +355,9 @@ final class FirmwareModel: ObservableObject {
             return
         }
         session?.deselect()
+        resetDownload()
         reference = nil
+        flow.record(.choose, .ok, target: item)
         target = item
         issue = nil
         transition(.connected, saved ? "已保存本次备份。" : "预检完成，请确认目标固件。")
@@ -255,7 +368,8 @@ final class FirmwareModel: ObservableObject {
         let previous = phase
         reference = nil
         target = nil
-        perform(.check, "在本机校验备份与两耳身份") { [self] in
+        if s == nil { sessionStarted = Date() }
+        perform(.check, "在本机校验备份与两耳身份", step: .importing) { [self] in
             let result: BackupReference
             do {
                 result = try await Task.detached {
@@ -263,18 +377,20 @@ final class FirmwareModel: ObservableObject {
                 }.value
             } catch {
                 try Task.checkCancellation()
-                issue = "无法使用这个 ZIP。请选择本工具为当前双耳导出的原始文件。"
+                notice("无法使用这个 ZIP。请选择本工具为当前双耳导出的原始文件。", at: .importing)
                 transition(previous, "文件校验未通过。未写入耳机。")
                 return
             }
             try Task.checkCancellation()
             guard let destination = result.target else {
+                flow.record(.importing, .ok, percent: 100)
                 transition(previous, "备份有效，该版本目前只能留档。")
                 return
             }
             if let s { try await s.match(result) }
             target = result.target
             reference = result
+            flow.record(.importing, .ok, percent: 100, target: destination)
             transition(
                 previous, s == nil ? "备份对应“" + destination.title + "”。请连接原耳机核对双耳。" : "已匹配当前双耳。恢复前仍会备份当前版本。")
         }
@@ -287,63 +403,115 @@ final class FirmwareModel: ObservableObject {
         } else if target == nil {
             return
         }
-        perform(.backup, "正在读取双耳") { [self] in
+        perform(.backup, "正在读取双耳", step: .backup) { [self] in
             _ = try await s.backup(progress: display)
             try Task.checkCancellation()
             info = s.inspection
+            flow.record(.backup, .ok, percent: 100)
+            activeStep = .archive
             transition(.export, "备份已校验，请保存到“文件”。")
         }
     }
     func exported(_ result: Result<URL, Error>) {
         guard canExport, let s = session, let data = s.archive else { return }
         guard case let .success(url) = result else {
+            flow.record(.save, .cancel)
             issue = "尚未保存备份。请完成保存后再继续。"
             return
         }
-        perform(.check, "复核已保存的文件") { [self] in
+        perform(.check, "复核已保存的文件", step: .archive) { [self] in
             let exact = try? await Task.detached { try BackupDocument.read(url) == data }.value
             try Task.checkCancellation()
             guard exact == true else {
-                issue = "无法读回刚保存的 ZIP。请改存到“我的 iPhone”后再试。"
+                notice("无法读回刚保存的 ZIP。请改存到“我的 iPhone”后再试。", at: .archive)
                 transition(.export, "请重新保存双耳备份。")
                 return
             }
             try s.confirmExport(of: data)
             saved = true
+            flow.record(.archive, .ok, percent: 100)
+            flow.record(.save, .ok, percent: 100)
             transition(.connected, "已保存并重新核对双耳备份。")
-            issue = info?.backupIssue ?? info?.installationIssue
+            activeStep = .hardware
+            notice(info?.backupIssue ?? info?.installationIssue, at: .hardware)
         }
     }
-    func exportFailed() { issue = "备份未保存，没有写入耳机。" }
+    func exportFailed() { notice("备份未保存，没有写入耳机。", at: .archive) }
 
     func download() {
         guard let s = session, let target, phase == .connected, saved, info?.installationIssue == nil else {
             return
         }
-        perform(.download, "下载并核对固定成品包") { [self] in
+        guard task == nil, foreground else { return }
+        if transfer?.target != target { resetDownload() }
+        let request = transfer ?? PackageDownload(target)
+        transfer = request
+        perform(.download, "正在连接固件服务器", step: .download) { [self] in
             let data: Data
-            do { data = try await PackageDownload.fetch(target) } catch {
-                try Task.checkCancellation()
-                issue = "无法下载或核实成品包。请检查网络后重新校验。没有写入耳机。"
-                transition(.connected, "备份已保存。")
+            do {
+                data = try await request.fetch { state in
+                    guard session === s, transfer === request else { return }
+                    downloadState = state
+                    lastDownload = state
+                    let text =
+                        state.retryIn > 0
+                        ? "连接中断，\(state.retryIn) 秒后重试（\(state.tries)/3）"
+                        : (state.verified ? "成品包校验通过" : "正在下载并校验成品包")
+                    display(text, state.fraction)
+                }
+            } catch {
+                guard session === s, transfer === request else { return }
+                resumableBytes = request.retainedBytes
+                downloadState = nil
+                if Task.isCancelled {
+                    flow.record(.download, .pause, percent: Int(progress * 100))
+                    transition(.connected, "已暂停下载。请保持连接，备份已保留。")
+                } else {
+                    lastDownload = request.progress
+                    notice(error.localizedDescription, at: .download)
+                    transition(.connected, resumableBytes > 0 ? "已保留下载进度和双耳备份。" : "双耳备份已保留。")
+                }
+                activeStep = .hardware
                 return
             }
             try Task.checkCancellation()
+            transfer = nil
+            resumableBytes = 0
+            downloadState = nil
+            flow.record(.download, .ok, percent: 100)
+            activeStep = .package
+            flow.record(.package)
             display("正在用只读查询核实双耳分段通信", 0)
             try await s.prepare(target, package: data, restoring: reference)
+            try Task.checkCancellation()
+            stageFast = s.usesActive
+            wasRechecking = s.isRechecking
+            flow.record(.package, .ok, percent: 100)
+            flow.record(.prepared, .ok, percent: 100)
             transition(.prepared, "成品包和双耳分段通信已核对，尚未写入。")
         }
     }
 
+    func pauseDownload() {
+        guard phase == .download, transfer != nil, downloadState?.verified == false else { return }
+        task?.cancel()
+    }
+
     func write(_ item: Firmware) {
         guard let s = session, phase == .prepared, item == target, foreground, tokenAvailable() else { return }
-        perform(.writing, "检查双耳状态") { [self] in
+        perform(.writing, "检查双耳状态", step: .staging) { [self] in
+            radioStep = nil
             try await s.stage(
                 confirmed: item,
                 foreground: { [weak self] in
                     self?.foreground == true && self?.session === s
                 }, progress: display)
             try Task.checkCancellation()
+            if let radioStep { flow.record(radioStep, .ok, percent: 100) }
+            radioStep = nil
+            flow.record(.staging, .ok, percent: 100)
+            flow.record(.staged, .ok, percent: 100)
+            activeStep = .staged
             transition(.staged, "双耳暂存校验通过，尚未安装。")
             maintain(s)
         }
@@ -380,13 +548,15 @@ final class FirmwareModel: ObservableObject {
         }
         heartbeat?.cancel()
         heartbeat = nil
-        perform(.commit, "复核两耳暂存包及电量") { [self] in
+        perform(.commit, "复核两耳暂存包及电量", step: .committing) { [self] in
             try await s.install(confirmed: item) { proof in
                 guard foreground, self.session === s else { throw TransportError("应用状态已变化。") }
                 try ReceiptStore.reserve(proof)
                 pending = proof
             }
             try Task.checkCancellation()
+            flow.record(.committing, .ok, percent: 100)
+            flow.record(.sent, .wait, percent: 100)
             stopLink("已收到安装回执。请等待双耳重启并连接 iPhone，然后重连复核。")
         }
     }

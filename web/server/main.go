@@ -62,14 +62,25 @@ func (s *storage) purge(now time.Time) error {
 		}
 		s.count++
 	}
-	return s.sweepPrograms(files, now)
+	if err := s.sweepPrograms(files, now); err != nil {
+		return err
+	}
+	return purgeFlows(s.dir, now)
 }
 func (s *storage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Path == flowEndpoint && r.URL.RawQuery == "" {
+		s.receiveFlow(w, r)
+		return
+	}
 	if (r.URL.Path != endpoint && r.URL.Path != programEndpoint) || r.URL.RawQuery != "" {
 		w.WriteHeader(404)
+		return
+	}
+	if r.Header.Get("Origin") == "" {
+		s.native(w, r)
 		return
 	}
 	origin := r.Header.Get("Origin")
@@ -106,10 +117,21 @@ func (s *storage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(415)
 		return
 	}
+	s.receiveReport(w, r, via)
+}
+
+func (s *storage) receiveReport(w http.ResponseWriter, r *http.Request, via string) {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequest))
 	if err != nil {
 		w.WriteHeader(413)
 		return
+	}
+	if via == "ios" {
+		raw, err = normalizeIOS(raw)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
 	}
 	handleCase(s, w, via, raw)
 }
@@ -256,6 +278,9 @@ func lookup(dir string, args []string) error {
 		return json.NewEncoder(os.Stdout).Encode(r)
 	}
 	brief(code, r)
+	if x := r.Payload.Extra; x != nil && x.Run != "" {
+		fmt.Println("关联流程", tag("run", x.Run))
+	}
 	if cmd == "show" && r.Contact != "" {
 		contact, err := openContact(code, r.Contact)
 		if err != nil {
@@ -294,6 +319,8 @@ func main() {
 	var err error
 	if len(os.Args) == 2 && os.Args[1] == "serve" {
 		err = serve()
+	} else if len(os.Args) >= 2 && one(os.Args[1], "flows flow funnel") {
+		err = flowCLI(state, os.Args[1:], os.Stdout, time.Now())
 	} else {
 		err = lookup(state, os.Args[1:])
 	}

@@ -57,6 +57,7 @@ extension Wire {
         let routes = try await read(0xd00)
         try require(routes.count % 2 == 0, "双耳路由异常。")
         let choices = stride(from: 0, to: routes.count, by: 2).filter { routes[$0] == 5 }
+        support.routes = min(2, choices.count)
         guard choices.count == 1, let index = choices.first else { throw WorkflowError("请取出双耳，等待互联后重试。") }
         let route: [UInt8] = [5, routes[index + 1]]
         let other = try await model(route)
@@ -67,9 +68,10 @@ extension Wire {
     func charge(session: Bool = false) async throws -> [Int] {
         var levels = [Int]()
         for role: UInt8 in [0, 1] {
-            let r = try await control(0xcd6, [role], session: session)
+            let r = try await control(0xcd6, [role], session: session, role: Int(role))
             try require(r.count == 2 && r[0] == role && r[1] <= 100, "无法确认双耳电量。")
             levels.append(Int(r[1]))
+            support.ears[Int(role)].level = Int(r[1])
         }
         return levels
     }
@@ -77,6 +79,8 @@ extension Wire {
     func states(session: Bool = false) async throws -> [Int] {
         let r = try await control(0x1c12, session: session)
         try require(r.count == 4, "双耳升级状态缺失。")
+        support.ears[0].state = r.le(0)
+        support.ears[1].state = r.le(2)
         return [r.le(0), r.le(2)]
     }
 
@@ -86,7 +90,7 @@ extension Wire {
         let levels = try await charge()
         var versions = [String]()
         for role: UInt8 in [0, 1] {
-            let v = try await control(0x1c07, [role])
+            let v = try await control(0x1c07, [role], role: Int(role))
             try require(
                 (3...66).contains(v.count) && v[0] == role && Int(v[1]) == v.count - 2
                     && v.dropFirst(2).allSatisfy { (32...126).contains($0) }, "无法读取固件版本。")
@@ -95,6 +99,7 @@ extension Wire {
         try require(
             versions[0] == versions[1] && !versions[0].trimmingCharacters(in: .whitespaces).isEmpty,
             "双耳固件版本不一致。")
+        support.recordVersion(versions[0])
         let s = try await states()
         let p = try await control(0x1c14, [0])
         try require(p.count == 19 && p[0] == 0, "双耳升级分区不匹配。")
@@ -113,16 +118,20 @@ extension Wire {
             role <= 1 && range.lowerBound >= 0 && range.upperBound <= Flash.size && !range.isEmpty
                 && range.lowerBound % 4096 == 0 && range.count % 4096 == 0, "无效的分区范围。")
         let args: [UInt8] = [0, role] + little(range.lowerBound) + little(range.count)
-        let b = try await control(0x431, args, session: session, proof: proof)
+        let b = try await control(
+            0x431, args, session: session, proof: proof, role: Int(role), offset: range.lowerBound)
         try require(b.count == 42 && b.starts(with: args), "设备返回的校验范围或连接耳错误。")
         let hash = b.suffix(32)
         try require(!hash.allSatisfy { $0 == 0 } && !hash.allSatisfy { $0 == 255 }, "设备返回了无效的校验值。")
-        return hexString(hash)
+        let sum = hexString(hash)
+        support.region(Int(role), range: range, sum: sum)
+        return sum
     }
 
     func inspect(_ progress: OperationProgress = { _, _ in }) async throws -> Inspection {
         progress("检查双耳型号与分区", 0.05)
         let p = try await profile()
+        support.recordProfile(p)
         progress("读取两耳版本和电量", 0.24)
         let state = try await liveState()
         progress("核对双耳主控", 0.42)
@@ -152,6 +161,7 @@ extension Wire {
             }
             proofs.append(try Settings.bindingHash(values[0], values[1]))
         }
+        support.binding = proofs[0] == proofs[1] ? "same" : "distinct"
         try require(proofs[0] != proofs[1], "无法区分这两只耳机。")
         return proofs
     }
@@ -167,6 +177,7 @@ extension Wire {
             p.sdk == inspection.sdk && p.build == inspection.build && p.peer == inspection.peer,
             "耳机或连接角色发生变化。")
         let pair = [try await sample(nil), try await sample(p.peer)]
+        support.compareSamples(pair)
         if let expected { try require(expected.samples == pair, "两耳数据与初始连接不符。") }
         var ordered = [String]()
         if pair[0] == pair[1] {

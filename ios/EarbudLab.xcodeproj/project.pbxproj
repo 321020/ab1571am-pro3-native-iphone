@@ -12,6 +12,7 @@
 		AC0000000000000000000004 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000004 /* ContentView.swift */; };
 		AC0000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AB0000000000000000000005 /* Assets.xcassets */; };
 		AC0000000000000000000006 /* EarbudCore in Frameworks */ = {isa = PBXBuildFile; productRef = AF0000000000000000000002 /* EarbudCore */; };
+		EC1000000000000000000001 /* FeedbackView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED1000000000000000000001 /* FeedbackView.swift */; };
 		BC0000000000000000000001 /* FirmwareModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000001 /* FirmwareModel.swift */; };
 		BC0000000000000000000002 /* GuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000002 /* GuideView.swift */; };
 		BC0000000000000000000003 /* LocalFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD0000000000000000000003 /* LocalFiles.swift */; };
@@ -37,6 +38,7 @@
 		AB0000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AB0000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AB0000000000000000000008 /* EarbudLab.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EarbudLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		ED1000000000000000000001 /* FeedbackView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackView.swift; sourceTree = "<group>"; };
 		BD0000000000000000000001 /* FirmwareModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirmwareModel.swift; sourceTree = "<group>"; };
 		BD0000000000000000000002 /* GuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuideView.swift; sourceTree = "<group>"; };
 		BD0000000000000000000003 /* LocalFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalFiles.swift; sourceTree = "<group>"; };
@@ -79,6 +81,7 @@
 				BD0000000000000000000003 /* LocalFiles.swift */,
 				BD0000000000000000000002 /* GuideView.swift */,
 				BD0000000000000000000001 /* FirmwareModel.swift */,
+				ED1000000000000000000001 /* FeedbackView.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -182,6 +185,7 @@
 				BC0000000000000000000003 /* LocalFiles.swift in Sources */,
 				BC0000000000000000000002 /* GuideView.swift in Sources */,
 				BC0000000000000000000001 /* FirmwareModel.swift in Sources */,
+				EC1000000000000000000001 /* FeedbackView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

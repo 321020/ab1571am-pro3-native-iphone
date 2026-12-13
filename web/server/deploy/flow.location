@@ -1,0 +1,21 @@
+location = /pro3/api/flow {
+        if ($args != "") { return 400; }
+        if ($request_method != POST) { return 405; }
+        access_log off;
+        client_max_body_size 512;
+        client_body_buffer_size 1k;
+        client_body_timeout 8s;
+        limit_req zone=pro3_flows burst=24 nodelay;
+        limit_req zone=pro3_flows_total burst=64 nodelay;
+        limit_req_status 429;
+        proxy_pass_request_headers off;
+        proxy_set_header Host localhost;
+        proxy_set_header Content-Type $content_type;
+        proxy_set_header Content-Encoding $http_content_encoding;
+        proxy_set_header Origin $http_origin;
+        proxy_next_upstream off;
+        proxy_connect_timeout 1s;
+        proxy_send_timeout 4s;
+        proxy_read_timeout 4s;
+        proxy_pass http://unix:/run/pro3diag.sock:/pro3/api/flow;
+    }

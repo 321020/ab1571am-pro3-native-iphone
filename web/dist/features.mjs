@@ -1,6 +1,15 @@
 // Read-only interpretation of saved preferences, independent of package
 // eligibility. Only presentation code consumes these results.
-export function featureAdvice({flags,info}={}) {
+export function featureAdvice({flags,info}={},target='upgrade') {
+  if(target==='popup'){
+    const usable=flags?.length===2&&flags.every(row=>row?.length===3&&
+      ['00','01','02'].includes(row[1])&&['00','01'].includes(row[2]))&&
+      info?.length===2&&info.every(x=>x==='11111111')
+    const detail=!usable?'部分功能配置未能确认，弹窗可能不显示。':
+      flags.some(row=>row[1]==='02')?'部分配对提示仍取决于连接状态。':
+      '一副样机已确认出现弹窗，实际效果取决于耳机和 iPhone 的配对状态。'
+    return '弹窗版会在运行时启用近距离配对提示，并在信息完整加载时向已连接的手机发送设备信息。不改写配对和校准区。'+detail
+  }
   if(!Array.isArray(flags)||flags.length!==2||!flags.every(row=>Array.isArray(row)&&row.length===3))
     return '未能判断弹窗和卡片效果。安装会保留原有设置。'
   const values=i=>flags.map(row=>row[i])

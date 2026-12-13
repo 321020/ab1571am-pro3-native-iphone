@@ -25,6 +25,7 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         guard step == .prepared, target == .native, let snapshot else { return nil }
         return FeaturePreferences.advice(snapshot.features)
     }
+    public var support: SupportEvidence { wire.support }
     private let wire: Wire
     private var snapshot: Snapshot?
     private var installation: Installation?
@@ -56,6 +57,7 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
     }
     private func matchLive(_ keys: [String], _ peer: [UInt8]) async throws {
         let observed = try await wire.binding(peer)
+        wire.support.match = keys.count == 2 && observed == keys.sorted() ? "-" : "changed"
         try require(keys.count == 2 && observed == keys.sorted(), "备份与实际连接的两耳不一致，请检查设备。")
     }
 
@@ -102,6 +104,7 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
             inspection = end
             archive = zip
             snapshot = pair
+            wire.support.capture(pair)
             step = .backedUp
             return zip
         } catch {

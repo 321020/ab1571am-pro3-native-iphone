@@ -9,7 +9,8 @@ test('public client contains no byte patcher or package assembler',async()=>{
     assert.doesNotMatch(source,/buildFirmware|0x99b1a|PATCH_OFFSET|function pack\(/i)
   }
 })
-test('only two exact HTTPS release locations are valid',()=>{
+test('only three exact HTTPS release locations are valid',()=>{
+  assert.equal(releaseURL('popup'),'https://www.helious.xyz/pro3/packages/pro3-apple-popup.fota.bin')
   assert.throws(()=>releaseURL('other'))
   assert.throws(()=>releaseURL('__proto__'))
   assert.equal(releaseURL('upgrade'),'https://www.helious.xyz/pro3/packages/pro3-apple-native.fota.bin')

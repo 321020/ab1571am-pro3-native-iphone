@@ -9,6 +9,13 @@ button:disabled{opacity:.5;cursor:default}
 button:focus-visible,a:focus-visible,summary:focus-visible,input:focus-visible{outline:3px solid #5a54eb;outline-offset:4px}
 svg{width:20px;height:20px;flex:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8;fill:none}
 .defs{position:absolute;width:0;height:0;overflow:hidden}
+.flow-choice{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 14px;color:#505873;font-size:.875rem;line-height:1.55;padding:0 4px}
+.flow-choice label{display:inline-flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
+.flow-choice input[type=checkbox]{position:static;opacity:1;width:18px;height:18px;margin:0;accent-color:#493de6}
+.flow-choice details{margin:0}
+.flow-choice summary{cursor:pointer;min-height:36px;display:inline-flex;align-items:center;color:#4338ca;font-weight:550}
+.flow-choice details[open]{flex-basis:100%}
+.flow-choice p{font-size:inherit;margin:0 0 10px}
 .wrap{width:min(100% - 80px,1000px);margin:auto}
 header{background:#fff;border-bottom:1px solid #e9ebf3}
 .top,nav,.brand,.heading,.row,.actions,footer,.badge,summary,.meta{display:flex;align-items:center}
@@ -53,7 +60,12 @@ h2{font-size:1.35rem;line-height:1.5;letter-spacing:-.01em;font-weight:680}
 .heading{margin-bottom:14px}
 .heading .text{gap:6px;color:#555e76}
 .heading svg{width:17px;height:17px}
-.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.cards .popup{grid-column:1/-1}
+.popup .tile{background:linear-gradient(135deg,#5646ef,#3f32c6);color:#fff}
+.popup .meta span{background:#493dec;color:white}
+.popup .desc{max-width:46em}
+@media(min-width:701px){.cards .popup{flex-direction:row}.popup .cardtext{padding-right:28px}}
 .card,.panel,#task{background:white;box-shadow:0 3px 12px #20265603;border:1px solid var(--stroke);border-radius:20px}
 .card{padding:26px;display:flex;align-items:flex-start;position:relative;cursor:pointer;gap:17px;transition:border .18s,background .18s,box-shadow .18s}
 .card input{appearance:none;position:absolute;top:28px;right:24px;width:21px;height:21px;margin:0;border:1.7px solid #bfc5d5;border-radius:50%;cursor:pointer;background:white}

@@ -62,7 +62,7 @@ export function userMessage(r,{pending=false,noPages=false}={}) {
 }
 
 
-export function mountSupport() {
+export function mountSupport(flow) {
   const container=$('diagnosis')
   if(!container?.replaceChildren)return {show(){},clear(){}}
   container.innerHTML=`
@@ -83,7 +83,7 @@ export function mountSupport() {
       <label for="contact" class="contactLabel">联系方式</label>
       <input id="contact" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"
              placeholder="微信号、手机号或邮箱，任选一项" maxlength="120" required aria-describedby="contactHint reportStatus">
-      <p id="contactHint">上传后，开发者会通过你留下的方式联系你。联系方式和排障包仅用于本次排障，保留 7 天。</p>
+      <p id="contactHint">上传后，开发者会通过你留下的方式联系你。联系方式和排障包仅用于本次排障，保留 7 天。若已开启操作统计，会关联本次流程。</p>
       <div id="programOffer" hidden></div>
       <details><summary>排障包里有什么？</summary>
         <p>包含步骤和耗时、系统和浏览器类别、浏览器主版本、切后台情况、双耳型号和版本、电量、程序校验、功能设置、上报字段完整性、下载进度与中断原因、蓝牙指令编号、响应状态和写入进度。配对诊断仅含连接方式、双耳识别记录是否有效和匹配等状态。</p>
@@ -144,7 +144,7 @@ export function mountSupport() {
     modal.showModal()
   }
   $('openOffer').onclick=open
-  skip.onclick=()=>{if(!skip.disabled)dismiss()}
+  skip.onclick=()=>{if(!skip.disabled){if(current)flow?.support(current.recorded?'attachment':'report','cancel');dismiss()}}
   modal.addEventListener('cancel',event=>{if(skip.disabled)event.preventDefault();else forget()})
   modal.addEventListener('close',()=>{if(!modal.open)dismiss()})
   window.addEventListener('pagehide',clear)
@@ -157,7 +157,7 @@ export function mountSupport() {
     clear()
     if(report.issue==='D000'||report.issue==='D101')return
     const [title,detail]=userMessage(report,options)
-    current={report}
+    current={report,run:flow?.ref()}
     offerPrograms(programSize(report))
     modal.classList.remove('received')
     modal.querySelector('.support-symbol').textContent='!'
@@ -186,7 +186,11 @@ export function mountSupport() {
     try {
       incident.ticket??=newTicket()
       if(!incident.recorded){
+        if(incident.run&&flow?.ref()===incident.run)incident.report.extra.run=incident.run
+        else if(incident.report.extra)delete incident.report.extra.run
+        flow?.support('report','start')
         await sendReport(incident.report,incident.ticket,contact,include)
+        flow?.support('report','ok')
         if(current!==incident)return
       }
       if(include){
@@ -200,7 +204,9 @@ export function mountSupport() {
         skip.textContent='停止上传附件'
         skip.disabled=false
         send.textContent='上传附件中…'
+        flow?.support('attachment','start')
         await sendPrograms(incident.report,incident.ticket,incident.upload.signal)
+        flow?.support('attachment','ok')
         if(current!==incident)return
       }
       current=null
@@ -218,6 +224,7 @@ export function mountSupport() {
       skip.focus()
     } catch {
       if(current!==incident)return
+      flow?.support(incident.recorded?'attachment':'report','fail')
       send.disabled=skip.disabled=false
       if(incident.recorded){
         // The small report is already durable. Do not submit it a second time.
