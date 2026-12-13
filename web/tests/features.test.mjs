@@ -28,7 +28,7 @@ test('optional flags and incomplete information groups are advisory, not faults'
     const observed=await log.areas(input)
     const r=log.snapshot()
     assert.equal(r.issue,'D000')
-    assert.equal(r.web,13)
+    assert.equal(r.web,14)
     assert.match(featureAdvice(observed),note)
     assert.equal(featureAdvice(observed),featureAdvice(reportFeatures(r)))
     assert.doesNotMatch(JSON.stringify(r),/META_PRIVATE|TEST-V1|COMPANY|GROUP-19|F33E|F33F/)

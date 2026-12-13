@@ -97,7 +97,8 @@ for(const spec of [
     result.step='download'
     result.trace.push({step:'download',s:result.seconds})
   }
-  outputs['web13-'+spec[0]+'.json']=result
+  outputs['web13-'+spec[0]+'.json']={...result,web:13}
+  outputs['web14-'+spec[0]+'.json']=result
 }
 for(const spec of [
   ['good-zip','D000'],['good-live','D000'],['equal-main','D201'],['equal-live','D201'],
@@ -109,4 +110,11 @@ for(const spec of [
   const {debug,extra,...legacy}=await simulate(name,name==='invalid-zip'?'offline':'config',issue)
   outputs['sim-'+name+'.json']={...legacy,web:8}
 }
+const stalled=newReport('web')
+stalled.r.target='upgrade'
+stalled.r.zip=true
+stalled.step('download')
+stalled.transferring({bytes:1506828,attempt:4,resumes:2,reason:'idle',
+                      elapsed:420000,idle:180000,status:206})
+outputs['web14-interrupted.json']=stalled.snapshot(fault(Object.assign(new Error('fixture'),{name:'DownloadError'}),'content',-1,-1,206))
 process.stdout.write(JSON.stringify(outputs))

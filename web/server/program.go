@@ -30,6 +30,23 @@ const programMagic = "P3PROG01"
 const suffix = ".program"
 const uploadPrefix = 64
 
+// Fixed-size transport metadata only. Never ingest headers, URLs or exception text.
+type Transfer struct {
+	Bytes   int    `json:"bytes"`
+	Tries   int    `json:"tries"`
+	Resumes int    `json:"resumes"`
+	MS      int    `json:"ms"`
+	Idle    int    `json:"idle"`
+	Status  int    `json:"status"`
+	Reason  string `json:"reason"`
+}
+
+func (t Transfer) valid() bool {
+	return in(t.Bytes, 0, 2355200) && in(t.Tries, 1, 4) && in(t.Resumes, 0, t.Tries) &&
+		in(t.MS, 0, 86400000) && in(t.Idle, 0, t.MS) && (t.Status == 0 || in(t.Status, 100, 599)) &&
+		one(t.Reason, "- idle network http url length range content short")
+}
+
 type Extra struct {
 	Consent    string     `json:"consent"`
 	Connection string     `json:"connection"`
@@ -38,21 +55,25 @@ type Extra struct {
 	Retired    [2][2]int  `json:"retired"`
 	Match      string     `json:"match"`
 	Info       *[2]string `json:"info,omitempty"`
+	Transfer   *Transfer  `json:"transfer,omitempty"`
 }
 
 func (p Report) wantsProgram() bool {
-	return in(p.Web, 12, 13) && p.Extra != nil && p.Extra.Consent == "program-v1"
+	return in(p.Web, 12, 14) && p.Extra != nil && p.Extra.Consent == "program-v1"
 }
 func (p Report) validExtra() bool {
 	if p.Web < 12 {
 		return p.Extra == nil
 	}
 	e := p.Extra
-	if !in(p.Web, 12, 13) || e == nil || !one(e.Consent, "none program-v1") || !one(e.Connection, "- picker reuse") ||
+	if !in(p.Web, 12, 14) || e == nil || !one(e.Consent, "none program-v1") || !one(e.Connection, "- picker reuse") ||
 		!in(e.Routes, -1, 2) || !one(e.Match, "- ordered swapped same changed") {
 		return false
 	}
-	if (p.Web == 13) != (e.Info != nil) {
+	if e.Transfer != nil && (p.Web != 14 || !e.Transfer.valid()) {
+		return false
+	}
+	if (p.Web >= 13) != (e.Info != nil) {
 		return false
 	}
 	if e.Info != nil {
@@ -341,9 +362,9 @@ func (s *storage) upload(w http.ResponseWriter, r *http.Request, via string) {
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); s.uploads--; s.mu.Unlock() }()
 	ctl := http.NewResponseController(w)
-	deadline := time.Now().Add(125 * time.Second)
-	_ = ctl.SetReadDeadline(deadline)
-	_ = ctl.SetWriteDeadline(deadline)
+	// The long body allowance applies only after the matching ticket is verified.
+	_ = ctl.SetReadDeadline(time.Now().Add(60 * time.Second))
+	_ = ctl.SetWriteDeadline(time.Now().Add(21*time.Minute + 30*time.Second))
 	body := http.MaxBytesReader(w, r.Body, maxProgram+uploadPrefix)
 	var secret [uploadPrefix]byte
 	if _, e := io.ReadFull(body, secret[:]); e != nil || !hash.Match(secret[:]) {
@@ -357,6 +378,7 @@ func (s *storage) upload(w http.ResponseWriter, r *http.Request, via string) {
 		w.WriteHeader(403)
 		return
 	}
+	_ = ctl.SetReadDeadline(time.Now().Add(21 * time.Minute))
 	_, n := parts(rec.Payload)
 	if n > maxProgram || (r.ContentLength >= 0 && int(r.ContentLength) != n+uploadPrefix) {
 		w.WriteHeader(400)

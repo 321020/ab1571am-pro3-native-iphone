@@ -40,7 +40,7 @@
   <section class="hero" aria-labelledby="title">
     <div class="art" aria-hidden="true">
       <div class="orbit"></div><div class="orbit b"></div><div class="orbit c"></div>
-      <img src="pro3.png" alt="" fetchpriority="high" width="1536" height="1024">
+      <img src="pro3.png?v=682a89d2" alt="" fetchpriority="low" width="1536" height="1024">
     </div>
     <div class="copy">
       <div class="badge" id="badge" role="status">未连接</div>
@@ -48,7 +48,7 @@
       <p id="instruction">先在电脑或安卓手机上用蓝牙连接双耳，网页将只读检查型号、版本和电量。</p>
       <details class="duration" id="duration">
         <summary><svg aria-hidden="true"><use href="#clock"/></svg><span id="durationLabel">快速刷写约 10–15 分钟</span><svg aria-hidden="true"><use href="#down"/></svg></summary>
-        <p id="durationInfo">选好固件后，网页会先备份双耳，再请你确认写入和安装。预计用时包含备份、写入、重启和复核，实际时间会受蓝牙连接影响。</p>
+        <p id="durationInfo">选好固件后，网页会先备份双耳，再请你确认写入和安装。总用时还会受到网络下载速度和蓝牙连接影响。</p>
       </details>
       <div class="actions">
         <button id="connect" class="primary" disabled><svg><use href="#bt"/></svg><span>连接耳机</span></button>
@@ -109,6 +109,7 @@
       <p id="elapsed" hidden></p>
       <div class="actions">
         <button class="secondary" id="download" hidden><svg><use href="#save"/></svg>保存双耳备份</button>
+        <button class="secondary" id="pauseDownload" type="button" hidden>暂停下载</button>
         <button class="primary" id="next" hidden></button>
       </div>
     </div>
@@ -129,6 +130,9 @@
       <details><summary><svg><use href="#clock"/></svg>双耳刷一次要多久？<svg><use href="#down"/></svg></summary>
       <p>快速刷写约 10–15 分钟，包含备份、写入、安装、重启和复核。通过预检后，选择想安装的固件即可，网页会自动处理备份和传输。</p>
       <p>同一副样机在 Windows 蓝牙连接下，双耳备份约 2–3 分钟，写入暂存区并校验花了 77–78 秒。实际时间取决于耳机和连接情况。请暂停播放、结束通话并保持亮屏，写入时不要刷新网页或断开蓝牙。</p></details>
+      <details><summary><svg><use href="#question"/></svg>下载慢或中断了怎么办？<svg><use href="#down"/></svg></summary>
+      <p>下载约 2.36 MB 的固件时，网页会单独显示进度和速度。只要持续收到数据，就不会因下载时间长而停止。连续 3 分钟未收到数据，或连接意外中断时，最多自动重试 3 次。可以暂停并在当前页继续下载。</p>
+      <p>保持本页和蓝牙连接，不要刷新。网络恢复后点“继续下载”即可使用这次备份。若服务器不支持续传，只会重新下载固件。网页不会自动重试耳机写入或安装提交。</p></details>
       <details><summary><svg><use href="#shield"/></svg>快速刷写会保留完整备份吗？<svg><use href="#down"/></svg></summary>
       <p>会。每耳完整保存 8 MiB。耳机逐区计算 SHA-256，网页只在校验一致时省去空白数据和两耳相同程序的重复传输。配对和校准数据仍分耳读取。备份过程不使用旧 ZIP 或下载的安装包。</p>
       <p>进度按已处理的数据量计算，可能跳跃。遇到非空区域会补读。校验失败或耳机拒绝写入时会停止，不会自动换用其他方式重试。</p></details>
@@ -145,7 +149,7 @@
       <details><summary><svg><use href="#question"/></svg>刷写前需要准备什么？<svg><use href="#down"/></svg></summary>
       <p>两耳均需至少 60% 电量。请暂停播放、关闭其他耳机管理应用，保持双耳在仓外，靠近电脑或手机，页面始终在前台。请留足时间，写入中断可能导致耳机无法使用，没有经过验证的救砖方案。</p></details>
       <details><summary><svg><use href="#shield"/></svg>备份和固件如何处理？<svg><use href="#down"/></svg></summary>
-      <p>网页在本机读取两份各 8 MiB 的备份，对比设备返回的主控哈希。安装时只下载本站固定成品包，另外校验启动程序、DSP 和配置。ZIP 含配对与校准数据，请妥善保存，切勿分享。仅在你点击“上传排障包”后，才会提交你填写的联系方式和本次故障步骤、浏览器类型和主版本、切后台情况、双耳型号、版本、电量、程序校验值与差异位置、功能设置与信息上报字段的完整性检查结果、双耳配对状态、蓝牙指令编号和响应状态、写入进度。只有另行勾选，才会附上已核验的完整程序固件（启动程序、音频程序和主控程序），其中可能含厂商写入的标识。不会上传整机备份、设备配对密钥、校准区或手机的配对列表。仅用于本次排障，保留 7 天。浏览器不保存联系方式。</p></details>
+      <p>网页在本机读取两份各 8 MiB 的备份，对比设备返回的主控哈希。安装时只下载本站固定成品包并校验整包和主控，另外核对启动程序、DSP 和配置。ZIP 含配对与校准数据，请妥善保存，切勿分享。仅在你点击“上传排障包”后，才会提交你填写的联系方式和本次故障步骤、浏览器类型和主版本、切后台情况、双耳型号、版本、电量、程序校验值与差异位置、功能设置与信息上报字段的完整性检查结果、下载进度与中断原因、双耳配对状态、蓝牙指令编号和响应状态、写入进度。只有另行勾选，才会附上已核验的完整程序固件（启动程序、音频程序和主控程序），其中可能含厂商写入的标识。不会上传整机备份、设备配对密钥、校准区或手机的配对列表。仅用于本次排障，保留 7 天。浏览器不保存联系方式。</p></details>
       <details><summary><svg><use href="#question"/></svg>页面意外关闭，应该怎么办？<svg><use href="#down"/></svg></summary>
       <p>点过确认安装，或不确定是否提交时，请勿重复安装。等耳机重新连接，先核实两耳实际运行的版本。若尚未提交，仅当两耳已回到空闲状态、重新完整备份后查到暂存包都与同一成品包完全相同，才有“复核已有暂存”选项。它会再次校验，不重复写数据页。只写完一部分、两耳不同步或提示异常时，请停止操作并保留现场信息。</p></details>
     </div>

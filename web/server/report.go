@@ -113,7 +113,7 @@ func decode(raw []byte) (Report, error) {
 	if err != nil || !bytes.Equal(clean, raw) {
 		return Report{}, bad
 	}
-	if p.V != 1 || !in(p.Web, 8, 13) || !p.validExtra() || (p.Web >= 11 && !p.Debug.valid()) || (p.Web < 11 && p.Debug != nil) || !one(p.Source, "web zip live") || !one(p.Platform, "desktop android ios other") ||
+	if p.V != 1 || !in(p.Web, 8, 14) || !p.validExtra() || (p.Web >= 11 && !p.Debug.valid()) || (p.Web < 11 && p.Debug != nil) || !one(p.Source, "web zip live") || !one(p.Platform, "desktop android ios other") ||
 		!one(p.Browser, "chrome edge other") || !one(p.Issue, issues) || !one(p.Step, steps) ||
 		!one(p.Mode, "none fast full active background resume") || !one(p.Target, "none upgrade rollback") ||
 		p.Seconds < 0 || p.Seconds > 86400 || p.Percent < 0 || p.Percent > 100 || !model.MatchString(p.Model) ||
@@ -204,6 +204,11 @@ func featureLine(ear string, e Ear, bits string) string {
 func replay(p Report) []string {
 	out := append(detail(p), pairingSummary(p)...)
 	add := func(s string) { out = append(out, s) }
+	if p.Extra != nil && p.Extra.Transfer != nil {
+		d := p.Extra.Transfer
+		cause := map[string]string{"-": "无下载异常", "idle": "连续 180 秒无新数据", "network": "连接错误", "http": "HTTP 状态异常", "url": "下载地址变化", "length": "长度不符", "range": "续传范围或版本不符", "content": "数据流中断", "short": "数据提前结束"}[d.Reason]
+		add(fmt.Sprintf("固件下载 · %d / 2355200 字节（%.1f%%），%d 次请求，%d 次续传，耗时 %.1f 秒，末次等待 %.1f 秒。%s。", d.Bytes, float64(d.Bytes)*100/2355200, d.Tries, d.Resumes, float64(d.MS)/1000, float64(d.Idle)/1000, cause))
+	}
 	if p.Model != "-" && p.Model != "A3065" {
 		add("D110 型号标识不在已验证范围。")
 	}

@@ -16,7 +16,7 @@ test('same blank sample can coexist with different binding records, and distinct
   await log.areas([a,b])
   const report=log.snapshot()
   assert.equal(report.issue,'D000')
-  assert.equal(report.web,13)
+  assert.equal(report.web,14)
   assert.match(advice(report).info.join(),/另一耳 FB03/)
   assert.match(advice(report).info.join(),/抽样误判/)
   assert.doesNotMatch(JSON.stringify(report),/0b0b0b0b|21212121|F33E|F33F/i)

@@ -127,7 +127,7 @@ func handleCase(s *storage, w http.ResponseWriter, via string, raw []byte) {
 		return
 	}
 	p, err := decode(form.Report)
-	if err != nil || !in(p.Web, 10, 13) || one(p.Issue, "D000 D101") {
+	if err != nil || !in(p.Web, 10, 14) || one(p.Issue, "D000 D101") {
 		w.WriteHeader(400)
 		return
 	}

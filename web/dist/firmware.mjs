@@ -1,6 +1,7 @@
 // V310.1.865.11, 2026/10/12 15:44:12 GMT +08:00. Both variants have the
 // same advertised version. Only the complete image hashes distinguish them.
-import {fault,insist} from './evidence.mjs'
+import {insist} from './evidence.mjs'
+import {downloadPackage,packageSize} from './download.mjs'
 export const ORIGINAL = '4618fb38ff33a8453ced99e3d797b6ebd5f841039748116d7cc2bf6c7a474fb4'
 export const PATCHED = '4e472427dbb9c277a4ea030b2bf383a53e2c030ebd10f5d624e0dbab48c7b9e7'
 export const UPGRADE = '5a9360a8abdda8231852985c5959d72b031e49bed0cdc84fa4b080e4b39796dc'
@@ -224,33 +225,16 @@ export function releaseURL(target) {
   return 'https://www.helious.xyz/pro3/packages/'+catalog[target].name
 }
 
-export async function fetchRelease(target) {
+export async function fetchRelease(target,options={}) {
   const url=releaseURL(target)
   const {packet,hash}=catalog[target]
-  let buffer, status=-1, why='network'
-  try {
-    const response=await fetch(url,{
-      method:'GET', credentials:'omit', referrerPolicy:'no-referrer', cache:'no-store',
-      redirect:'error', signal:AbortSignal.timeout(120000)
-    })
-    status=response.status
-    why='http'
-    check(response.ok && status===200,'成品包响应异常。')
-    why='url'
-    check(response.url===url,'成品包地址异常。')
-    why='length'
-    check(response.headers.get('content-length')==='2355200','成品包大小异常。')
-    why='content'
-    buffer=new Uint8Array(await response.arrayBuffer())
-  } catch(error) {
-    const failed=new Error('成品包下载失败，请检查网络。未写入耳机。')
-    failed.name='DownloadError'
-    throw fault(failed,why,-1,-1,status)
-  }
+  const buffer=await downloadPackage(url,options)
+  options.signal?.throwIfAborted()
   const message='成品包与已验证版本不符，禁止写入。'
-  insist(buffer.length===2355200,message,'content',-1,-1,status)
+  insist(buffer.length===packageSize,message,'content')
   insist(await sha256(buffer)===packet,message,'packet')
   insist(await sha256(buffer.subarray(4096))===hash,message,'mcu-payload')
+  options.signal?.throwIfAborted()
   return buffer
 }
 
@@ -279,7 +263,7 @@ export function activeCandidate(image,source,target) {
   return isIssuedRelease(image,source,target) && issued.get(image).activeCandidate===true
 }
 
-export async function prepareRelease(images,source,profile,target,restore,onDownload) {
+export async function prepareRelease(images,source,profile,target,restore,onDownload,options={}) {
   const url=releaseURL(target)
   const dest=catalog[target]
   check(profile?.model===MODEL && profile.peer instanceof Uint8Array &&
@@ -303,7 +287,7 @@ export async function prepareRelease(images,source,profile,target,restore,onDown
   }
   // No user bytes are copied into the outgoing data, including on restoration.
   onDownload?.()
-  const delivery=await fetchRelease(target)
+  const delivery=await fetchRelease(target,options)
   issued.set(delivery,{source,target,hash:source.hash,version:source.version,channel:source.channel,
     state:source.state.join(','),url,
     activeCandidate:!stored && profile.knownBuild===true && profile.hardware?.boot===true &&

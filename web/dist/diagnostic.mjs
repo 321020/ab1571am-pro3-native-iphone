@@ -113,8 +113,16 @@ export function newReport(source) {
  const browser=/Edg\//.test(ua)?'edge':/Chrome\//.test(ua)?'chrome':'other'
  const evidence=newEvidence()
  let attach
- const r={v:1,web:13,source,platform,browser,issue:'D499',step:'start',mode:'none',target:'none',percent:0,seconds:0,
+ const r={v:1,web:14,source,platform,browser,issue:'D499',step:'start',mode:'none',target:'none',percent:0,seconds:0,
   zip:false,model:'-',version:'-',build:'-',sdk:'-',sample:'-',binding:'-',command:'-',a:blankEar(),b:blankEar(),trace:[]}
+ let transfer
+ function transferring(e){
+    const bound=(v,m)=>Number.isFinite(v)?Math.max(0,Math.min(m,Math.floor(v))):0
+    const reason=['idle','network','http','url','length','range','content','short'].includes(e.reason)?e.reason:'-'
+    transfer={bytes:bound(e.bytes,2355200),tries:bound(e.attempt,4),resumes:bound(e.resumes,3),
+      ms:bound(e.elapsed,86400000),idle:bound(e.idle,86400000),status:bound(e.status,599),reason}
+    r.percent=Math.min(99,Math.floor(100*transfer.bytes/2355200))
+ }
  const start=performance.now()
  function tick(){r.seconds=Math.min(86400,Math.max(0,Math.floor((performance.now()-start)/1000)))}
  function step(name){
@@ -213,8 +221,9 @@ export function newReport(source) {
   const failed=events.findLast?.(e=>['timeout','invalid','refused','failed','unmatched'].includes(e.out))
   if(failed)out.command=failed.cmd
   out.extra=JSON.parse(JSON.stringify(evidence.extra))
+  if(transfer)out.extra.transfer={...transfer}
   if(out.issue!=='D000'&&out.issue!=='D101')attach?.(out)
   return out
  }
- return {r,step,profile,device,region,progress,areas,archive,programs,evidence,snapshot}
+ return {r,step,profile,device,region,progress,transferring,areas,archive,programs,evidence,snapshot}
 }

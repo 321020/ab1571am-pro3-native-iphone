@@ -5,6 +5,7 @@ import {inspect, eligible, backupEligible, supportsPackage, testedSource, stage,
 import {makeArchive,readArchive} from './archive.mjs'
 import {attachGuide} from './guide.mjs'
 import {newReport} from './diagnostic.mjs'
+import {retained,forgetTransfer,packageSize} from './download.mjs'
 import {featureAdvice} from './features.mjs'
 import {fault} from './evidence.mjs'
 import {mountSupport,userMessage} from './support.mjs'
@@ -21,6 +22,7 @@ let phase='idle', choice='', link, peer, device, image, zip, samples, transactio
 let profile, authorized=false, snapshots, packageIssue='', restoreFrom=null
 let pending, oldPair, wake, readController, saved=false, operation='', busy=false, resumeStaged=false
 let timer, timing, confirmedPlan, liveFeatures
+let transferKey={}, downloadJob, downloadPending=false
 const support=mountSupport()
 let log=newReport('web')
 // Reporting never controls device eligibility, retries, timing or commit.
@@ -74,6 +76,71 @@ function details(title,description,action='') {
   $('detail').textContent=description
   $('next').textContent=action
   $('next').hidden=!action
+}
+function clearDownload(){
+  if(downloadJob){
+    const running=downloadJob
+    downloadJob=null
+    running.controller.abort()
+    clearInterval(running.timer)
+    $('elapsed').hidden=true
+  }
+  forgetTransfer(transferKey)
+  transferKey={}
+  downloadPending=false
+}
+function transferDisplay(job) {
+  if(job!==downloadJob||phase!=='downloading'||!job.last)return
+  const s=job.last
+  const now=performance.now()
+  const check=s.phase==='checking'
+  const pct=Math.min(99,Math.floor(100*s.bytes/packageSize))
+  const gap=Math.floor((now-job.lastByte)/1000)
+  const second=Math.max(0,Math.floor((now-job.start)/1000))
+  const speed=second<1||!s.received||gap>=5?'':(s.received/1024/second).toFixed(1)+' KiB/s'
+  const wait=s.phase==='retrying'
+  const title=check?'正在核对固件完整性':wait?'下载中断，准备重试':s.phase==='resuming'?'正在恢复下载':'正在下载固件'
+  const summary=check?title:title+' · '+pct+'%'
+  if($('step').textContent!==summary)$('step').textContent=summary
+  const status=wait?'将在 '+Math.max(1,Math.ceil((job.retryAt-now)/1000))+' 秒后自动重试（'+s.attempt+'/3）':
+    check?'正在核对整包与主控校验值。通过前不会写入耳机。':
+    gap>=5?'已等待数据 '+gap+' 秒。连续 3 分钟没有新数据时尝试续传。':
+    s.phase==='restart'?'服务器返回完整文件，已从头下载，无需重做备份。':
+    '双耳备份已完成。请保持连接，下载期间不会写入耳机。'
+  if($('detail').textContent!==status)$('detail').textContent=status
+  const size=b=>(b/1000000).toFixed(2)
+  $('elapsed').hidden=false
+  $('elapsed').textContent=[size(s.bytes)+' / '+size(s.total)+' MB',speed,
+    '已用 '+Math.floor(second/60)+':'+String(second%60).padStart(2,'0')].filter(Boolean).join(' · ')
+  bar.value=pct
+  $('pauseDownload').disabled=check || job.paused
+}
+function startDownload(job) {
+  if(job!==downloadJob||readController?.signal.aborted||!link||link.closed)throw new Error('连接已失效。')
+  stopTime()
+  phase='downloading'
+  job.start=job.lastByte=performance.now()
+  log.step('download')
+  log.r.percent=0
+  render()
+  bar.value=0
+  $('pauseDownload').disabled=false
+  job.timer=setInterval(()=>transferDisplay(job),1000)
+}
+function transferProgress(job,s) {
+  if(job!==downloadJob)return
+  const now=performance.now()
+  if(s.phase==='reading'||s.phase==='connecting'||s.phase==='resuming')job.lastByte=now
+  if(s.phase==='retrying')job.retryAt=now+s.retryMs
+  job.last=s
+  log.transferring(s)
+  transferDisplay(job)
+}
+$('pauseDownload').onclick=()=>{
+  if(!downloadJob||phase!=='downloading'||$('pauseDownload').disabled)return
+  downloadJob.paused=true
+  $('pauseDownload').disabled=true
+  downloadJob.controller.abort()
 }
 function drawTime() {
   if(!timing) return
@@ -172,7 +239,7 @@ function render() {
   $('restoreBox').hidden=writing || held
   $('duration').hidden=!!pending || busy || writing || !!zip || phase==='stopped'
   $('durationLabel').textContent='快速刷写约 10–15 分钟'
-  $('durationInfo').textContent='选好固件后，网页会先备份双耳，再请你确认写入和安装。预计用时包含备份、写入、重启和复核，实际时间会受蓝牙连接影响。'
+  $('durationInfo').textContent='选好固件后，网页会先备份双耳，再请你确认写入和安装。总用时还会受到网络下载速度和蓝牙连接影响。'
   $('preflight').hidden=!connected
   const compatible=connected && supportsPackage(device,profile) && !packageIssue
   if(connected) {
@@ -211,8 +278,9 @@ function render() {
   })
   $('task').hidden=(!choice && !connected && phase!=='stopped' && !held) || !!pending
   $('clear').hidden=!choice || busy || writing || phase==='stopped'
-  $('download').hidden=!zip || busy || writing
-  bar.hidden=!['backup','staging'].includes(phase)
+  $('download').hidden=!zip || (busy&&phase!=='downloading') || writing
+  $('pauseDownload').hidden=phase!=='downloading'
+  bar.hidden=!['backup','downloading','staging'].includes(phase)
   if (busy) $('next').hidden=true
   if (phase==='idle' && choice) details('已选 '+names[choice],available?'请先连接耳机检查兼容性。选择版本不会开始刷写。':'请在安卓 Chrome 中打开此页并连接耳机。选择版本不会开始刷写。')
   if (phase==='connected') {
@@ -229,6 +297,11 @@ function render() {
   if(phase==='archived') {
     if(packageIssue)return details('暂时无法安装',packageIssue)
     if(!choice) return details('双耳备份校验通过',packageIssue || (saved?'请确认 ZIP 已下载。可断开耳机结束本次备份。':'保存 ZIP 到本机即可结束，无需刷写。文件含配对和校准数据，请勿分享。'))
+    if(downloadPending){
+      const bytes=retained(transferKey)
+      return details(bytes?'下载已暂停 · '+Math.floor(100*bytes/packageSize)+'%':'固件尚未下载完成',
+        '双耳备份已保留。请勿刷新或断开耳机，继续下载无需重做备份。',bytes?'继续下载':'重新下载固件')
+    }
     return details('已选 '+names[choice],'将从本站下载固定成品包，核对整包和主控校验值。不会修改备份或写入耳机。','校验目标固件')
   }
   if (phase==='prepared') details(resumeStaged?'两耳已存在相同的完整成品包':'双耳备份与固件校验通过',
@@ -236,6 +309,7 @@ function render() {
   if (phase==='staged') details('双耳暂存校验通过','两耳已分别核对完整升级包，尚未安装。请保持连接并确认是否重启安装。','复核并安装')
 }
 function release() {
+  clearDownload()
   readController?.abort()
   transaction?.stop()
   link?.close()
@@ -252,6 +326,7 @@ function clearImport() {
   $('fileStatus').hidden=true
 }
 function clearChoice() {
+  clearDownload()
   resumeStaged=false
   confirmedPlan=undefined
   clearImport()
@@ -266,7 +341,7 @@ function reset() {
   clearChoice()
 }
 $('clear').onclick=clearChoice
-radios.forEach(r=>r.onchange=()=>{clearImport();choice=r.value;render()})
+radios.forEach(r=>r.onchange=()=>{if(r.value!==choice)clearDownload();clearImport();choice=r.value;render()})
 
 async function keepAwake() {
   if (wake || (!busy && phase!=='staged')) return
@@ -343,7 +418,13 @@ function openDevice(reuse){
   if(pending)log.evidence.observe('review',-1,!!oldPair)
   log.step('connect')
   run('inspect',async()=>{
-    const current=await connect(err=>{if(link===current && !busy) problem(err)},readController.signal,reuse,log.evidence)
+    const current=await connect(err=>{
+      if(link!==current)return
+      if(downloadJob){
+        downloadJob.lost=err
+        downloadJob.controller.abort()
+      }else if(!busy)problem(err)
+    },readController.signal,reuse,log.evidence)
     link=current
     $('instruction').textContent='正在核对双耳型号、版本和主控哈希。此时只读取信息。'
     await checkAuthorization()
@@ -394,13 +475,23 @@ function openDevice(reuse){
   })
 }
 async function preparePackage() {
+  const job={controller:new AbortController()}
+  downloadJob=job
+  downloadPending=false
   try {
     log.step('package')
     log.r.target=choice || 'none'
     resumeStaged=await checkStagedSnapshot(snapshots,choice)
     eligible(device,choice,profile)
     details('正在校验目标固件','正在核查双耳硬件和来自本站的固定成品包。不会修改耳机。')
-    image=await prepareRelease(snapshots,device,profile,choice,restoreFrom,()=>log.step('download'))
+    const checked=await prepareRelease(snapshots,device,profile,choice,restoreFrom,()=>startDownload(job),{
+      key:transferKey,signal:job.controller.signal,progress:s=>transferProgress(job,s)
+    })
+    if(job!==downloadJob)return
+    job.controller.signal.throwIfAborted()
+    if(!link||link.closed)throw new Error('连接已失效。')
+    image=checked
+    log.progress(1,1)
     if(restoreFrom) {
       await checkBindings(link,peer,restoreFrom.proofs)
       if(restoreFrom.target!==choice || restoreFrom.hash!==(choice==='upgrade'?PATCHED:ORIGINAL))
@@ -411,13 +502,23 @@ async function preparePackage() {
   } catch (err) {
     image=null
     resumeStaged=false
-    if(err.name==='DownloadError')log.step('download')
-    diagnose(err)
-    if(err.name==='DownloadError') {
+    if(downloadJob!==job||readController?.signal.aborted)return
+    if(job.lost)err=job.lost
+    if(!job.lost&&job.paused){
+      downloadPending=true
       phase='archived'
-      show(err.message+' 可以重新校验目标固件，不必重新读取双耳。')
+      show('已暂停下载。备份已保留，尚未写入耳机。','note')
       return
     }
+    if(err.name==='DownloadError')log.step('download')
+    diagnose(err)
+    if(!job.lost&&err.name==='DownloadError') {
+      downloadPending=true
+      phase='archived'
+      show(err.message+' 保持本页和耳机连接即可重试下载。')
+      return
+    }
+    forgetTransfer(transferKey)
     choice=''
     clearImport()
     phase='archived'
@@ -427,6 +528,12 @@ async function preparePackage() {
     link?.close()
     link=peer=profile=device=samples=snapshots=null
     liveFeatures=undefined
+  }finally{
+    clearInterval(job.timer)
+    if(downloadJob===job){
+      downloadJob=null
+      $('elapsed').hidden=true
+    }
   }
 }
 $('backupOnly').onclick=()=>{
@@ -522,7 +629,7 @@ function prepare() {
   })
 }
 $('download').onclick=()=>{
-  if(!['prepared','archived'].includes(phase) || !zip || busy) return
+  if(!['prepared','archived','downloading'].includes(phase) || !zip || (busy&&phase!=='downloading')) return
   const a=document.createElement('a')
   a.href=URL.createObjectURL(zip)
   a.download='pro3-backup-'+Date.now()+'.zip'
@@ -609,7 +716,7 @@ $('approve').onclick=()=>{
   })
 }
 window.addEventListener('beforeunload',e=>{
-  if (['backup','staging','staged','committing'].includes(phase)) { e.preventDefault(); e.returnValue=true }
+  if (['backup','downloading','staging','staged','committing'].includes(phase)) { e.preventDefault(); e.returnValue=true }
 })
 window.addEventListener('pagehide',()=>{reset();endWake()})
 if(pending) show('上次提交尚未复核。请勿重复刷写，连接上次的耳机检查双耳状态。')

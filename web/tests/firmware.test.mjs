@@ -22,7 +22,7 @@ test('malformed responses, redirect, network failure and wrong hashes fail close
       assert.equal(init.method,'GET')
       assert.equal(init.redirect,'error')
       assert.equal(init.body,undefined)
-      if(fault==='network')throw new Error('network')
+      if(fault==='network')throw new Error('local request setup failure')
       return {url:fault==='redirect'?url+'x':url,ok:true,status:fault==='partial'?206:200,
         headers:{get:()=>fault==='length'?'10':'2355200'},arrayBuffer:async()=>new ArrayBuffer(2355200)}
     })

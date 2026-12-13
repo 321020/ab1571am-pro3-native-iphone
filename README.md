@@ -8,8 +8,8 @@
 
 ## 使用入口
 
-- [网页固件助手](https://www.helious.xyz/pro3/) · [Web v13 源码](web/README.md) · [排障与兼容性判断](web/DIAGNOSTICS.md) · [排障服务](web/server/README.md)
-- [网页排障版下载与校验文件](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/releases/tag/web-diagnostics-v13)（网页和服务端源码，含合成测试，不含固件、用户资料或密钥）
+- [网页固件助手](https://www.helious.xyz/pro3/) · [Web v14 源码](web/README.md) · [排障与兼容性判断](web/DIAGNOSTICS.md) · [排障服务](web/server/README.md)
+- [上一版 Web v13 下载与校验文件](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/releases/tag/web-diagnostics-v13)（网页和服务端源码，含合成测试，不含固件、用户资料或密钥）
 - [iOS 耳机固件助手与真机验证说明](ios/README.md)（免费，TestFlight 内测准备中）
 - [内测录入资料](ios/BETA.md) · [隐私说明](ios/PRIVACY.md) · [支持与排查](ios/SUPPORT.md)
 - [TestFlight 内测准备、签名和上传](ios/TESTFLIGHT.md) · [手动运行工作流](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/actions/workflows/testflight.yml)

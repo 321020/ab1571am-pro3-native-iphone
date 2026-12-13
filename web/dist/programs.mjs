@@ -37,7 +37,7 @@ export async function capturePrograms(images,r){
   if(block.size!==expected)return
   const match=signature(r)
   return report=>{
-    if(report.web===13&&report.zip&&report.model===MODEL&&report.source===r.source&&
+    if(report.web===14&&report.zip&&report.model===MODEL&&report.source===r.source&&
        report.source!=='live'&&signature(report)===match)approved.set(report,{block,match})
   }
 }
@@ -49,20 +49,27 @@ export function programSize(report){return item(report)?.block.size??0}
 
 // A second write-only request uses the same random incident secret. It is
 // never sent until the server acknowledges the matching contact and consent.
-export async function sendPrograms(report,ticket){
+export async function sendPrograms(report,ticket,stop){
   const entry=item(report)
   if(!entry||!/^[a-f0-9]{64}$/.test(ticket))throw Error('unavailable')
   const {block}=entry
   entry.digest??=await sha256(await block.arrayBuffer())
-  const response=await fetch(programURL,{
-    method:'POST',headers:{'Content-Type':'application/octet-stream'},
-    body:new Blob([ticket,block],{type:'application/octet-stream'}),
-    credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',
-    signal:AbortSignal.timeout(120000)
-  })
-  if(response.status!==201)throw Error('unconfirmed')
-  const receipt=await response.json()
-  if(receipt?.firmware!=='verified'||receipt.bytes!==block.size||receipt.sha256!==entry.digest)
-    throw Error('incomplete')
-  return receipt
+  const ctrl=new AbortController()
+  const cancel=()=>ctrl.abort()
+  stop?.throwIfAborted()
+  stop?.addEventListener('abort',cancel,{once:true})
+  const timer=setTimeout(cancel,20*60*1000)
+  try{
+    const response=await fetch(programURL,{
+      method:'POST',headers:{'Content-Type':'application/octet-stream'},
+      body:new Blob([ticket,block],{type:'application/octet-stream'}),
+      credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',
+      signal:ctrl.signal
+    })
+    if(response.status!==201)throw Error('unconfirmed')
+    const receipt=await response.json()
+    if(receipt?.firmware!=='verified'||receipt.bytes!==block.size||receipt.sha256!==entry.digest)
+      throw Error('incomplete')
+    return receipt
+  }finally{clearTimeout(timer);stop?.removeEventListener('abort',cancel)}
 }

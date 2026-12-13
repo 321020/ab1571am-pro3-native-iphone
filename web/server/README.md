@@ -23,6 +23,12 @@ go build -trimpath -o pro3-diag .
 3. 参照 [systemd socket](deploy/pro3-diag.socket) 和 [服务定义](deploy/pro3-diag.service) 设置网络代理的本地组、二进制路径与权限。进程从 systemd 接收 Unix socket，状态目录为 `/var/lib/pro3diag`，权限 0700。服务不直接监听公网 TCP。
 4. [限流配置](deploy/00-pro3-diagnostics.conf) 位于 Nginx 的 HTTP 配置层。[报告入口](deploy/reports.location) 和 [附件入口](deploy/program.location) 是 HTTPS 站点内的精确路径。核对代理缓存、请求体落盘、日志、CORS、超时和限额，并在隔离环境验证拒绝未授权附件。示例不包含站点证书、域名管理或完整的虚拟主机配置。
 
+## 网络与超时
+
+客户端小报告请求上限 90 秒，选填程序附件为 20 分钟。服务端在确认同一次反馈的随机凭据后才分配长时限，接收附件最多 21 分钟。反向代理还需允许较长的上行传输，参考两份 location 示例。仍限制请求大小、并发和保存数量，上传不因超时自动重发。
+
+静态固件需支持标准字节范围请求、原始文件长度及原始字节，不能将 .bin 做内容编码或增删字节。主站对静态文件设置 240 秒发送空闲时限，压缩仅用于文本。用户反馈读取接口不对公网开放。
+
 ## 数据和回执
 
 - `POST /pro3/api/report` 接受最多 8 KiB 的规范 JSON，校验字段、取值和顺序，拒绝未定义的字段。联系方式由公钥独立加密。普通排障元数据存于受权限保护的本机记录中，不能将其描述成整条记录加密。

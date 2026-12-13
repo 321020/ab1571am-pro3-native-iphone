@@ -24,13 +24,13 @@ export async function sendReport(report,ticket,input,include=false) {
   const contact=normalizeContact(input)
   if(!contact||!/^[0-9a-f]{64}$/.test(ticket))throw new Error('invalid form')
   if(include&&!programSize(report))throw new Error('unavailable')
-  const record=report.web===13
+  const record=report.web===14
     ? {...report,extra:{...report.extra,consent:include?'program-v1':'none'}}:report
   const response=await fetch(reportURL,{
     method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({v:3,ticket,contact,report:record}),
     credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
-    cache:'no-store',keepalive:true,signal:AbortSignal.timeout(25000)
+    cache:'no-store',keepalive:true,signal:AbortSignal.timeout(90000)
   })
   if(response.status!==201)throw new Error('unconfirmed')
   const receipt=await response.json()
@@ -44,6 +44,7 @@ export function userMessage(r,{pending=false,noPages=false}={}) {
   if(working.includes(r.step)||r.issue==='D401')
     return ['本次安装已停止',noPages?'本次未发送固件数据页，请先不要重复刷写。':'耳机可能已接收部分数据。请保留备份，不要重复刷写。']
   if(r.issue==='D114')return ['需要确认耳机状态','请先不要重新安装或清除数据。']
+  if(r.issue==='D304'&&r.zip)return ['固件下载未完成','已保留双耳备份。保持本页和耳机连接，网络恢复后继续下载。尚未写入耳机。']
   const halted=r.source==='zip'||r.step==='import'?'备份未通过检查':'暂时无法刷写'
   const titles={
     D100:'请换用支持蓝牙串口的浏览器',D101:'未选择耳机',D102:'未能连接耳机',D103:'未能连接双耳',
@@ -85,7 +86,7 @@ export function mountSupport() {
       <p id="contactHint">上传后，开发者会通过你留下的方式联系你。联系方式和排障包仅用于本次排障，保留 7 天。</p>
       <div id="programOffer" hidden></div>
       <details><summary>排障包里有什么？</summary>
-        <p>包含步骤和耗时、系统和浏览器类别、浏览器主版本、切后台情况、双耳型号和版本、电量、程序校验、功能设置、上报字段完整性、蓝牙指令编号、响应状态和写入进度。配对诊断仅含连接方式、双耳识别记录是否有效和匹配等状态。</p>
+        <p>包含步骤和耗时、系统和浏览器类别、浏览器主版本、切后台情况、双耳型号和版本、电量、程序校验、功能设置、上报字段完整性、下载进度与中断原因、蓝牙指令编号、响应状态和写入进度。配对诊断仅含连接方式、双耳识别记录是否有效和匹配等状态。</p>
         <p>只有单独勾选才上传启动程序、音频程序和主控程序。程序可能含厂商写入的标识。不会上传整机备份、手机配对列表、蓝牙配对密钥或校准区。</p>
       </details>
     </div>
@@ -124,11 +125,12 @@ export function mountSupport() {
     status.textContent=''
   }
   function dismiss(){
-    if(current?.recorded){current=null;offerPrograms(0)}
+    if(current?.recorded){current.upload?.abort();current=null;container.hidden=true;offerPrograms(0)}
     forget()
     if(modal.open)modal.close()
   }
   function clear(){
+    current?.upload?.abort()
     current=null
     container.hidden=true
     offerPrograms(0)
@@ -192,9 +194,13 @@ export function mountSupport() {
         input.value=''
         $('offer').hidden=true
         $('failedHeading').textContent='排障信息已收到'
-        $('failedDetail').textContent='正在上传程序固件，请保持页面打开。'
+        $('failedDetail').textContent='正在上传程序固件，请保持页面打开。网速较慢时可能需要几分钟。'
         status.textContent=''
-        await sendPrograms(incident.report,incident.ticket)
+        incident.upload=new AbortController()
+        skip.textContent='停止上传附件'
+        skip.disabled=false
+        send.textContent='上传附件中…'
+        await sendPrograms(incident.report,incident.ticket,incident.upload.signal)
         if(current!==incident)return
       }
       current=null

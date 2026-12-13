@@ -143,7 +143,7 @@ func serve() error {
 			}
 		}
 	}()
-	server := http.Server{Handler: s, MaxHeaderBytes: 4096, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 6 * time.Second, WriteTimeout: 6 * time.Second, IdleTimeout: 8 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
+	server := http.Server{Handler: s, MaxHeaderBytes: 4096, ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 8 * time.Second, ErrorLog: log.New(io.Discard, "", 0)}
 	return server.Serve(l)
 }
 func normalized(input string) string { return strings.ReplaceAll(strings.ToUpper(input), "-", "") }
