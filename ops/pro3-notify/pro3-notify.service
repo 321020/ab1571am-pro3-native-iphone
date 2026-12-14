@@ -1,0 +1,38 @@
+[Unit]
+Description=Pro 3 operator mail for verified installs and stalled workflows
+After=network-online.target pro3-diag.service
+Wants=network-online.target pro3-diag.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+User=pro3diag
+StateDirectory=pro3-notify
+StateDirectoryMode=0700
+UMask=0077
+BindReadOnlyPaths=/var/lib/private/pro3diag/flows:/run/pro3-notify-input
+InaccessiblePaths=-/etc/pro3diag -/etc/pro3-notify
+Environment=GOMAXPROCS=1
+EnvironmentFile=/etc/pro3-notify/receiver.env
+ExecStartPre=/bin/sh -ec 'test -r /run/pro3-notify-input && test ! -w /run/pro3-notify-input && test ! -r /var/lib/pro3diag && test ! -r /etc/pro3diag/contact.key.pem'
+ExecStart=/usr/local/sbin/pro3-notify
+Restart=on-failure
+RestartSec=30s
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+MemoryDenyWriteExecute=yes
+LimitNOFILE=96
+TasksMax=32
+MemoryMax=100M
+
+[Install]
+WantedBy=multi-user.target

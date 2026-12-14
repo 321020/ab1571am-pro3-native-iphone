@@ -1,0 +1,7 @@
+/pro3-notify
+/pro3-notify.exe
+*.env
+*.key
+delivery.json
+*.jsonl
+*.log
