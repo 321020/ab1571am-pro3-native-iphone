@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>$(DEVELOPMENT_LANGUAGE)</string>
     <key>CFBundleDisplayName</key>
-    <string>耳机固件助手</string>
+    <string>Helious Studio</string>
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
@@ -24,8 +24,13 @@
     <true/>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsLocalNetworking</key>
+        <true/>
+    </dict>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>通过蓝牙检查并备份你选择的双耳耳机。只有在你确认后才会写入固件，并在再次确认后安装。</string>
+    <string>用于连接你选择的蓝牙耳机，读取设备状态，按你确认的操作调整设置或更新固件。</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

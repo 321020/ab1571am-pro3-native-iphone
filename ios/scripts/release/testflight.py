@@ -153,7 +153,7 @@ def verify_payload(info, ids):
     require(info.get("CFBundleExecutable") == SCHEME and info.get("CFBundlePackageType") == "APPL"
             and "确认" in info.get("NSBluetoothAlwaysUsageDescription", "")
             and "固件" in info.get("NSBluetoothAlwaysUsageDescription", "")
-            and info.get("CFBundleDisplayName") == "耳机固件助手"
+            and info.get("CFBundleDisplayName") == "Helious Studio"
             and info.get("CFBundleSupportedPlatforms") == ["iPhoneOS"],
             "The build must be a device app with a Bluetooth usage description.")
     require(info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {}).get("CFBundleIconName") == "AppIcon",
@@ -183,11 +183,30 @@ def verify_privacy(data):
             "Review the app privacy manifest before release.")
 
 
-def inspect_files(paths):
+def inspect_files(paths, verified=()):
     forbidden = (".bin", ".p8", ".p12", ".pem", ".keychain-db", ".storekit", ".zip", ".log",
                  ".pfx", ".key", ".csr", ".jsonl", ".apk", ".aar", ".jks", ".fota", ".mobileconfig")
-    require(not any(p.lower().endswith(forbidden) for p in paths),
+    require(not any(p.lower().endswith(forbidden + (".up",)) and p not in verified for p in paths),
             "Unexpected firmware, device backup, private key, StoreKit configuration or log in application.")
+
+
+def verify_site(files, read, prefix):
+    """Accept only exact catalog members, including the bytes copied by Xcode."""
+    expected = json.loads((ROOT.parent / "studio/mobile-assets.json").read_text(encoding="utf-8"))
+    require(len(expected) == 166, "Unexpected Studio resource count.")
+    # Build archive and exported IPA have different prefixes. Do not accept
+    # names from a second bundle, traversal paths or duplicate ZIP entries.
+    members = [s for s in files if s.startswith(prefix) and not s.endswith("/")]
+    require(len(members) == len(expected) and set(members) == {prefix + s for s in expected},
+            "Missing, unexpected or duplicate Studio resource.")
+    for name, digest in expected.items():
+        require(re.fullmatch(r"[A-Za-z0-9_./-]+", name) and ".." not in name and not name.startswith("/"),
+                "Invalid asset name.")
+        require(hashlib.sha256(read(prefix + name)).hexdigest() == digest, "Studio resource checksum mismatch.")
+    allowed = {prefix + n for n in expected if n.endswith((".bin", ".up")) and
+               n.startswith(("firmware/", "official/"))}
+    require(len(allowed) == 87, "Unexpected firmware set.")
+    inspect_files(files, allowed)
 
 
 def archive(tmp, ids, signing=None):
@@ -201,7 +220,9 @@ def archive(tmp, ids, signing=None):
     info = plistlib.loads((app / "Info.plist").read_bytes())
     verify_payload(info, ids)
     verify_privacy((app / "PrivacyInfo.xcprivacy").read_bytes())
-    inspect_files([str(p) for p in app.rglob("*")])
+    contents = list(app.rglob("*"))
+    require(not any(p.is_symlink() for p in contents), "Unexpected link in application.")
+    verify_site([str(p) for p in contents if p.is_file()], lambda name: Path(name).read_bytes(), str(app / "Site") + "/")
     arch = run("xcrun", "lipo", "-archs", app / SCHEME).decode().strip()
     require("arm64" in arch.split(), "Device executable has no arm64 slice.")
     if signing:
@@ -288,7 +309,7 @@ def export_ipa(tmp, ids, signing, target):
         info = plistlib.loads(z.read("Payload/EarbudLab.app/Info.plist"))
         verify_payload(info, ids)
         verify_privacy(z.read("Payload/EarbudLab.app/PrivacyInfo.xcprivacy"))
-        inspect_files(z.namelist())
+        verify_site(z.namelist(), z.read, "Payload/EarbudLab.app/Site/")
     note(f"IPA verified with {info['DTSDKName']}, minimum iOS {info['MinimumOSVersion']}. "
          "The signed IPA will not be published as a GitHub artifact.")
     return ipa

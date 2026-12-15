@@ -16,7 +16,7 @@ import testflight as tf
 
 TEAM = "E123SAMPLE"
 ID = tf.DEFAULT_ID
-IDS = (ID, "0.2.0", "24")
+IDS = (ID, "1.11.0", "24")
 UUID = "00000000-1234-1234-1234-1234567890ab"
 VALID = {"expired": False, "processing": "VALID", "audience": "INTERNAL_ONLY",
          "internal": "READY_FOR_BETA_TESTING"}
@@ -70,6 +70,23 @@ class GuardTests(unittest.TestCase):
                         {"NSAppTransportSecurity":{"NSAllowsArbitraryLoads":True}}]:
             with self.assertRaises(ReleaseError):
                 tf.verify_payload({**info,**changes},IDS)
+
+    def test_pinned_studio_payload(self):
+        import json
+        folder = tf.ROOT.parent / "studio"
+        base = folder / "ios/Site"
+        keys = list(json.loads((folder / "mobile-assets.json").read_text()))
+        prefix = "Payload/EarbudLab.app/Site/"
+        members = [prefix + k for k in keys]
+        def read(name):
+            return (base / name[len(prefix):]).read_bytes()
+        tf.verify_site(members, read, prefix)
+        for case in (members[1:], members + members[:1], members + ["Payload/EarbudLab.app/private.bin"],
+                     members + [prefix + "backup.up"]):
+            with self.assertRaises(ReleaseError):
+                tf.verify_site(case, read, prefix)
+        with self.assertRaises(ReleaseError):
+            tf.verify_site(members, lambda path: b"untrusted" if path.endswith(".bin") else read(path), prefix)
 
     def test_archive_identity(self):
         self.assertEqual(tf.identifiers(ID, "24"), IDS)

@@ -41,6 +41,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Read pinned public App resources
+        if: inputs.mode != 'status'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          repository: airpodsreplicas/airreps-studio
+          ref: e482bed65e122eca2c1f2f9c7d2f7b606fcc23a0
+          path: community
+      - name: Verify the complete local Studio bundle
+        if: inputs.mode != 'status'
+        run: python3 -B studio/bundle.py
       - name: Verify source, tools, packaging and release guards
         run: |
           set -euo pipefail
@@ -49,7 +60,7 @@ jobs:
             exit 1
           fi
           cd ios
-          python3 -m unittest discover -s scripts/release -p 'test_*.py' -v
+          if [[ "$TF_MODE" != "status" ]]; then python3 -m unittest discover -s scripts/release -p 'test_*.py' -v; fi
           python3 scripts/release/testflight.py tools
       - name: Run Swift tests and create an unsigned iPhone archive
         if: inputs.mode != 'status'
@@ -84,6 +95,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Read pinned public App resources
+        if: inputs.mode != 'status'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          repository: airpodsreplicas/airreps-studio
+          ref: e482bed65e122eca2c1f2f9c7d2f7b606fcc23a0
+          path: community
+      - name: Verify the complete local Studio bundle
+        if: inputs.mode != 'status'
+        run: python3 -B studio/bundle.py
       - name: Check manual signing, export internal-only IPA and validate
         env:
           TF_RUNNER: ${{ runner.environment }}

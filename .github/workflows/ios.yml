@@ -3,9 +3,9 @@ name: iOS firmware assistant verification
 on:
   push:
     branches: [main, ios/readonly-probe]
-    paths: ['ios/**', 'web/dist/**', 'web/tests/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'studio/**', 'web/dist/**', 'web/tests/**', '.github/workflows/ios.yml']
   pull_request:
-    paths: ['ios/**', 'web/dist/**', 'web/tests/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'studio/**', 'web/dist/**', 'web/tests/**', '.github/workflows/ios.yml']
   workflow_dispatch:
     inputs:
       compact_dark:
@@ -28,6 +28,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Read pinned public App resources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          repository: airpodsreplicas/airreps-studio
+          ref: e482bed65e122eca2c1f2f9c7d2f7b606fcc23a0
+          path: community
+      - name: Verify the complete local Studio bundle
+        run: python3 -B studio/bundle.py
       - name: Verify web contracts, compatibility and fault handling
         run: node --test web/tests/*.test.mjs
       - name: Run core tests and build for iOS Simulator and iPhone
@@ -55,6 +64,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Read pinned public App resources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          repository: airpodsreplicas/airreps-studio
+          ref: e482bed65e122eca2c1f2f9c7d2f7b606fcc23a0
+          path: community
+      - name: Verify the complete local Studio bundle
+        run: python3 -B studio/bundle.py
       - name: Select iPhone simulator
         timeout-minutes: 2
         shell: bash

@@ -4,6 +4,7 @@ final class EarbudLabUITests: XCTestCase {
     @MainActor private func open() -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments.append("--legacy-ui")
         app.launch()
         XCTAssertTrue(app.buttons["连接耳机"].waitForExistence(timeout: 18))
         return app
@@ -21,6 +22,20 @@ final class EarbudLabUITests: XCTestCase {
         }
         XCTAssertTrue(element.isHittable)
     }
+    @MainActor func testStudioHomeAndOfflineFirmware() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["--smoke-demo"]
+        app.launch()
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30))
+        let catalog = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "865.10.PATCH", "865.10.PATCH")
+        ).firstMatch
+        XCTAssertTrue(catalog.waitForExistence(timeout: 45))
+        capture(app, "08 Studio firmware")
+    }
+
     @MainActor func testVersionChoiceAndGuideWithoutBluetooth() {
         let app = open()
         capture(app, "01 Home")
@@ -74,6 +89,7 @@ final class EarbudLabUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments.append("--simulate-pro3-failure")
+        app.launchArguments.append("--legacy-ui")
         app.launch()
         let button = app.buttons["上传排障包"]
         XCTAssertTrue(button.waitForExistence(timeout: 18))
