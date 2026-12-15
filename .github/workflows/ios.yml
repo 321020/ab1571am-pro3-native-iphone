@@ -1,93 +1,47 @@
-name: iOS firmware assistant verification
-
+name: Helious Studio unsigned iOS verification
 on:
-  push:
-    branches: [main, ios/readonly-probe]
-    paths: ['ios/**', 'web/dist/**', 'web/tests/**', '.github/workflows/ios.yml']
-  pull_request:
-    paths: ['ios/**', 'web/dist/**', 'web/tests/**', '.github/workflows/ios.yml']
   workflow_dispatch:
-    inputs:
-      compact_dark:
-        description: "Exercise the smaller iPhone layout in dark appearance"
-        type: boolean
-        default: false
-
 permissions:
   contents: read
-
-env:
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-
 jobs:
-  verify:
-    name: Swift tests and unsigned Xcode builds
+  studio:
+    name: Build and check Helious Studio · iOS 27.2
     runs-on: xcode-27
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Verify web contracts, compatibility and fault handling
-        run: node --test web/tests/*.test.mjs
-      - name: Run core tests and build for iOS Simulator and iPhone
-        shell: bash
-        run: |
-          set -eo pipefail
-          mkdir -p results
-          git rev-parse HEAD | tee results/commit.txt
-          bash ios/scripts/build-mac.sh 2>&1 | tee results/validation.log
-      - name: Upload build evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios-build
-          path: results/
-          retention-days: 14
-  simulator:
-    name: iPhone firmware assistant UI
-    runs-on: xcode-27
-    timeout-minutes: 25
+    timeout-minutes: 28
     env:
-      EARBUD_IOS: "27.2"
-      EARBUD_COMPACT_DARK: ${{ inputs.compact_dark && '1' || '0' }}
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Select iPhone simulator
-        timeout-minutes: 2
-        shell: bash
-        run: |
-          set -eo pipefail
-          mkdir -p results
-          git rev-parse HEAD | tee results/commit.txt
-          xcodebuild -version | tee results/toolchain.txt
-          xcrun --sdk iphonesimulator --show-sdk-version | tee -a results/toolchain.txt
-          test "$(xcrun --sdk iphonesimulator --show-sdk-version)" = "$EARBUD_IOS"
-          xcrun simctl list runtimes | tee -a results/toolchain.txt
-          echo "EARBUD_RESULTS=$PWD/results" >> "$GITHUB_ENV"
-          sim_id="$(bash ios/scripts/test-simulator.sh select)"
-          echo "EARBUD_SIMULATOR_ID=$sim_id" >> "$GITHUB_ENV"
-      - name: Build the UI test bundle
-        timeout-minutes: 5
-        run: bash ios/scripts/test-simulator.sh build 2>&1 | tee results/build-ui.log
-        shell: bash
-      - name: Boot iPhone
-        timeout-minutes: 4
-        run: bash ios/scripts/test-simulator.sh boot 2>&1 | tee results/boot.log
-        shell: bash
-      # Cold launches and writing the xcresult (including screenshots) also
-      # count against the step timeout. A passing XCTest run must finish both.
-      - name: Test firmware choices, guide, local report and optional feedback
-        timeout-minutes: 12
-        run: bash ios/scripts/test-simulator.sh test 2>&1 | tee results/ui.log
-        shell: bash
-      - name: Upload validation evidence
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - name: Read the exact upstream public resources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          name: ios-simulator
-          path: results/
-          if-no-files-found: warn
-          retention-days: 14
+          repository: airpodsreplicas/airreps-studio
+          ref: e482bed65e122eca2c1f2f9c7d2f7b606fcc23a0
+          path: community
+          persist-credentials: false
+      - name: Verify and package the pinned site
+        run: |
+          mkdir -p studio/build/logs
+          git rev-parse HEAD | tee studio/build/logs/commit.txt
+          python3 -B studio/bundle.py
+      - name: Unsigned iPhone and Simulator builds
+        run: bash studio/build.sh
+      - name: Keep unsigned device build for the owner
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: HeliousStudio-unsigned
+          path: studio/build/HeliousStudio-unsigned.zip
+          retention-days: 2
+          compression-level: 0
+          if-no-files-found: error
+      - name: Boot iPhone and check the app-local demo
+        run: bash studio/smoke.sh
+      - name: Keep build logs and simulator checks
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Studio-verification
+          path: studio/build/logs
+          retention-days: 7
