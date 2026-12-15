@@ -271,6 +271,7 @@ struct ContentView: View {
             Label("双耳自助排障", systemImage: "stethoscope").font(.headline)
             Text(r.source + " · " + r.version).font(.subheadline.weight(.medium))
             Text(r.hardwareMatches ? "启动和音频程序匹配" : "启动或音频程序不匹配，请勿安装。")
+            ForEach(r.programDifferences, id: \.self) { text in Text(text).font(.footnote) }
             Text(r.distinct ? "可区分双耳识别记录" : "无法确认两耳独立身份，请勿安装。")
             ForEach(r.infoComplete.indices, id: \.self) { i in
                 Text((i == 0 ? "连接耳" : "另一耳") + (r.infoComplete[i] ? " · 信息字段完整" : " · 部分信息字段未确认"))
@@ -300,7 +301,7 @@ struct ContentView: View {
             .font(.subheadline)
             if let info = model.info {
                 Divider()
-                Label("A3065 · " + (info.hardwareMatches ? "启动与音频程序匹配" : "仅可备份"), systemImage: "earbuds")
+                Label(info.profileID.map { $0 + " · 双耳匹配" } ?? "A3065 · 未验证的组合，仅可备份", systemImage: "earbuds")
                     .font(.subheadline)
             }
             Text(r.stateNote).font(.footnote).foregroundStyle(.secondary)

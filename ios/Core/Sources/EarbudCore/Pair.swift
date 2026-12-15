@@ -155,9 +155,7 @@ extension Wire {
         }
         return Inspection(
             sdk: p.sdk, build: p.build, version: state.version, levels: state.levels, states: state.states,
-            hash: hash, bootMatches: observed.allSatisfy { $0.boot == Flash.bootHash },
-            dspMatches: observed.allSatisfy { $0.dsp == Flash.dspHash }, channel: state.channel, peer: p.peer,
-            observed: observed)
+            hash: hash, channel: state.channel, peer: p.peer, observed: observed)
     }
 
     private func orderedBinding(_ route: [UInt8]) async throws -> [String] {

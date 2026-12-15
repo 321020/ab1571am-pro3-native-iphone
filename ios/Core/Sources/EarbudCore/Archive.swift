@@ -32,6 +32,7 @@ public struct BackupReference: Sendable {
 
 /// A read-only summary. No raw settings, pair identifiers or install capability escape.
 public struct PairDiagnostic: Sendable {
+    public let programDifferences: [String]
     public let source: String
     public let version: String
     public let hardwareMatches: Bool
@@ -40,7 +41,9 @@ public struct PairDiagnostic: Sendable {
     public let advice: String
     public let popupAdvice: String
 
-    init(source: String, hash: String, hardwareMatches: Bool, bindings: [String], features: [FeaturePreferences]) {
+    init(source: String, hash: String, hardwareMatches: Bool, bindings: [String], features: [FeaturePreferences],
+         programDifferences: [String] = []) {
+        self.programDifferences = programDifferences
         self.source = source
         version = Firmware.matching(hash)?.title ?? "其他主控版本"
         self.hardwareMatches = hardwareMatches
@@ -54,12 +57,11 @@ public struct PairDiagnostic: Sendable {
         let decoded = try LocalArchive.decode(zip)
         let hash = digest(decoded.images[0].subdata(in: Flash.mcu))
         let pair = try Snapshot(decoded.images, hash: hash, coverage: decoded.coverage)
-        let hardware = pair.images.allSatisfy {
-            digest($0.subdata(in: Flash.boot)) == Flash.bootHash && digest($0.subdata(in: Flash.dsp)) == Flash.dspHash
-        }
+        let hardware = pair.profileID != nil
         return PairDiagnostic(
             source: pair.coverage == nil ? "逐页备份 ZIP" : "快速备份 ZIP", hash: hash,
-            hardwareMatches: hardware, bindings: pair.bindings, features: pair.features)
+            hardwareMatches: hardware, bindings: pair.bindings, features: pair.features,
+            programDifferences: hardware ? [] : pair.programDifferences)
     }
 }
 
@@ -104,6 +106,31 @@ struct Snapshot: Sendable {
         diagnostics = summaries
     }
 
+    var profileID: String? {
+        ProgramPair.profile(images.map {
+            ProgramPair(boot: digest($0.subdata(in: Flash.boot)), dsp: digest($0.subdata(in: Flash.dsp)))
+        })
+    }
+
+    // Read-only hints about R1's trailing FF bytes. Never used in checkHardware.
+    var programDifferences: [String] {
+        let regions = [
+            (Flash.boot, 38128, Flash.bootHash, "b09cef8450a42a9ccfaf3c09c86dbe0a2869241712579ac832ca8abfb85193fb", "启动程序"),
+            (Flash.dsp, 767420, Flash.dspHash, "d8643f450109f0289470847860a9b9b512350b8ba49692aeffebda5f8b2ed223", "音频程序"),
+        ]
+        var findings = [String]()
+        for (i, image) in images.enumerated() {
+            for (range, n, full, prefix, label) in regions {
+                let part = image.subdata(in: range)
+                if digest(part) == full { continue }
+                let tail = digest(part.prefix(n)) == prefix
+                findings.append((i == 0 ? "连接耳" : "另一耳") + label
+                    + (tail ? "仅在参考机的尾部空白范围内有差异" : "在参考机尾部空白范围之前已有差异"))
+            }
+        }
+        return findings
+    }
+
     func checkHardware() throws {
         try require(
             bindings.count == 2 && bindings[0] != bindings[1],
@@ -111,12 +138,7 @@ struct Snapshot: Sendable {
         // Coverage describes how bytes were read, not which ears supplied them.
         // Imported ZIPs provide only a target and two distinct references. A
         // fresh capture and ordered live comparison are mandatory for staging.
-        for image in images {
-            try require(
-                digest(image.subdata(in: Flash.boot)) == Flash.bootHash
-                    && digest(image.subdata(in: Flash.dsp)) == Flash.dspHash,
-                "启动程序或音频程序不兼容。")
-        }
+        try require(profileID != nil, "启动程序或音频程序不兼容。")
     }
 
     func staged(_ target: Firmware) throws -> Bool {

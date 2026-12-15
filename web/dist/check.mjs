@@ -5,6 +5,7 @@ import {inspect,checkHardware,backupEligible} from './fota.mjs'
 import {newReport} from './diagnostic.mjs'
 import {featureAdvice,reportFeatures} from './features.mjs'
 import {mountSupport} from './support.mjs'
+import {programProfile,describeProgramDifferences} from './firmware.mjs'
 
 const $=id=>document.getElementById(id)
 const ui=mountSupport()
@@ -29,8 +30,10 @@ function finish(){
   busy=false
   $('choose').disabled=$('inspect').disabled=false
 }
-function result(report){
-  text(report.issue==='D000'?'只读检查完成，未写入耳机。'+featureAdvice(reportFeatures(report))+'功能设置仅供参考，安装前仍会复核双耳。':
+function result(report,differences=''){
+  const row=programProfile([report.a,report.b])
+  text(report.issue==='D112'&&differences?differences+'。无法确认兼容性，仅可备份。':
+    report.issue==='D000'?'只读检查完成，未写入耳机。'+(row?row.id+' 双耳匹配。':'')+featureAdvice(reportFeatures(report))+'功能设置仅供参考，安装前仍会复核双耳。':
     report.issue==='D101'?'未选择耳机。':'已停止检查，未写入耳机。')
   ui.show(report)
   $('diagnosis').scrollIntoView?.({block:'nearest'})
@@ -50,7 +53,8 @@ $('file').onchange=async()=>{
     log.step('config')
     await log.archive(images)
     log.progress(1,1)
-    result(log.snapshot())
+    const report=log.snapshot()
+    result(report,report.issue==='D112'?await describeProgramDifferences(images):'')
   } catch(e) {
     result(log.snapshot(e))
   } finally {finish()}

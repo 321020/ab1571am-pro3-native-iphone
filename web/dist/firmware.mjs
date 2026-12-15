@@ -18,13 +18,46 @@ export const programRegions = Object.freeze([
 ])
 export const validDigest = value => /^[0-9a-f]{64}$/.test(value) && !/^([0f])\1{63}$/.test(value)
 
+// One released row identifies a complete boot + DSP combination validated
+// with all three pinned targets. Never combine independently known parts.
+// Only R1 has evidence for fast reads/Active. Observations cannot add rows.
+export const programCatalog = Object.freeze([
+  Object.freeze({id:'A3065-R1',boot:BOOT,dsp:DSP})
+])
+export function programProfile(ears) {
+  if(!Array.isArray(ears) || ears.length!==2 || !ears[0] || !ears[1])return null
+  return programCatalog.find(row=>ears[0].boot===row.boot && ears[0].dsp===row.dsp &&
+    ears[1].boot===row.boot && ears[1].dsp===row.dsp) ?? null
+}
+
 export function hardwareDifferences(ears) {
+  if(programProfile(ears))return []
   const issues=[]
   for(const [i,ear] of ears.entries())for(const region of programRegions){
     if(validDigest(ear?.[region.name])&&ear[region.name]!==region.expected)
       issues.push((i?'另一耳':'连接耳')+'的'+region.label)
   }
   return issues
+}
+
+// These prefixes end immediately before the reference's trailing FF run.
+// Diagnostic text only. No prefix can approve a package or classify padding
+// on an unknown build as unused.
+export async function describeProgramDifferences(images) {
+  const compare=[
+    [0x3000,0x13000,38128,BOOT,'b09cef8450a42a9ccfaf3c09c86dbe0a2869241712579ac832ca8abfb85193fb','启动程序'],
+    [0x14000,0x1ca000,767420,DSP,'d8643f450109f0289470847860a9b9b512350b8ba49692aeffebda5f8b2ed223','音频程序']
+  ]
+  check(images.length===2 && images.every(b=>b instanceof Uint8Array && b.length===FLASH_SIZE),'备份长度不完整。')
+  const result=[]
+  for(const [i,image] of images.entries()){
+    for(const [start,end,n,full,prefix,label] of compare){
+      if(await sha256(image.subarray(start,end))===full)continue
+      const tailOnly=await sha256(image.subarray(start,start+n))===prefix
+      result.push((i?'另一耳':'连接耳')+label+(tailOnly?'仅在参考机的尾部空白范围内有差异':'在参考机尾部空白范围之前已有差异'))
+    }
+  }
+  return result.join('。')
 }
 
 // A diagnostic backup may contain a different program. Verify the captured
@@ -274,12 +307,13 @@ export async function fetchRelease(target,options={}) {
 
 export async function verifyHardware(images,expectedHash) {
   await verifySnapshot(images,expectedHash)
-  for(const [i,data] of images.entries()) {
-    const ear=i===0?'连接耳':'另一耳'
-    check(await sha256(data.subarray(0x3000,0x13000))===BOOT,ear+'的启动程序与实测版本不符。')
-    check(await sha256(data.subarray(0x14000,MCU_START))===DSP,ear+'的 DSP 与实测版本不符。')
-    // verifySnapshot has already validated the NVDM structure and model.
-  }
+  const measured=await Promise.all(images.map(async data=>({
+    boot:await sha256(data.subarray(0x3000,0x13000)),
+    dsp:await sha256(data.subarray(0x14000,MCU_START))
+  })))
+  const row=programProfile(measured)
+  check(row,hardwareDifferences(measured).join('、')+'与实测版本不符。')
+  return row
 }
 
 // Bind a validated download to the checked, currently connected source.
@@ -313,7 +347,9 @@ export async function prepareRelease(images,source,profile,target,restore,onDown
   const stored=await checkStagedSnapshot(images,target)
   if(stored)
     check(source.state.every(n=>n===0xffff),'暂存区有数据且设备尚未回到空闲状态。')
-  await verifyHardware(images,source.hash)
+  const hardware=await verifyHardware(images,source.hash)
+  if(profile.hardware?.byEar)check(programProfile(profile.hardware.byEar)===hardware,
+    '启动程序或 DSP 与预检时不符。')
   // Identity, hardware and integrity checks are independent of optional
   // iPhone feature settings. Never copy any settings into the delivery.
   const current=await backupBindings(images)
@@ -327,7 +363,7 @@ export async function prepareRelease(images,source,profile,target,restore,onDown
   const delivery=await fetchRelease(target,options)
   issued.set(delivery,{source,target,stored,hash:source.hash,version:source.version,channel:source.channel,
     state:source.state.join(','),url,
-    activeCandidate:!stored && profile.knownBuild===true && profile.hardware?.boot===true &&
+    activeCandidate:hardware.id==='A3065-R1' && !stored && profile.knownBuild===true && profile.hardware?.boot===true &&
       profile.hardware.dsp===true && targetForHash(source.hash)!==null})
   return delivery
 }

@@ -19,6 +19,7 @@ struct Installation {
         try source.eligible(for: target)
         try require(source.hash == snapshot.hash, "当前主控与本次备份不同。")
         try snapshot.checkHardware()
+        try require(snapshot.profileID == source.profileID, "备份程序组合与连接的双耳不符。")
         if snapshot.continuity.samples[0] == snapshot.continuity.samples[1] {
             try require(
                 source.canVerifyEqualSamples && snapshot.continuity.ordered.count == 2,

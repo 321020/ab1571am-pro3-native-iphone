@@ -49,6 +49,22 @@ final class ArchiveTests: XCTestCase {
             XCTAssertEqual(reference.bindings.count, 2)
             XCTAssertEqual(reference.isFast, name.hasPrefix("fast-"))
             let snap = try Snapshot(data.images, hash: expected.runningHash, coverage: data.coverage)
+            if name == "original" {
+                XCTAssertEqual(snap.programDifferences, [])
+                var changed = data.images
+                changed[0][Flash.boot.lowerBound + 38128] ^= 1
+                changed[1][Flash.dsp.lowerBound + 767419] ^= 1
+                let variant = try Snapshot(changed, hash: expected.runningHash, coverage: nil)
+                XCTAssertThrowsError(try variant.checkHardware())
+                let zip = try LocalArchive.encode(variant)
+                let diagnostic = try PairDiagnostic.checkZIP(zip)
+                XCTAssertFalse(diagnostic.hardwareMatches)
+                XCTAssertEqual(diagnostic.programDifferences, [
+                    "连接耳启动程序仅在参考机的尾部空白范围内有差异",
+                    "另一耳音频程序在参考机尾部空白范围之前已有差异"
+                ])
+                XCTAssertThrowsError(try BackupReference.read(zip))
+            }
             XCTAssertFalse(try snap.staged(expected))
             let exported = try LocalArchive.encode(snap)
             let decoded = try LocalArchive.decode(exported)

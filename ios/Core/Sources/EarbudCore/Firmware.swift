@@ -137,6 +137,16 @@ public enum Firmware: String, CaseIterable, Identifiable, Codable, Sendable {
 struct ProgramPair: Sendable, Equatable {
     let boot: String
     let dsp: String
+
+    // A row is one complete combination for both ears, never a list of
+    // independently interchangeable components. Only R1 has fast-path data.
+    static let catalog: [(id: String, programs: ProgramPair)] = [
+        ("A3065-R1", ProgramPair(boot: Flash.bootHash, dsp: Flash.dspHash))
+    ]
+    static func profile(_ ears: [ProgramPair]) -> String? {
+        guard ears.count == 2, ears[0] == ears[1] else { return nil }
+        return catalog.first { $0.programs == ears[0] }?.id
+    }
 }
 
 public struct Inspection: Sendable, Equatable {
@@ -146,18 +156,17 @@ public struct Inspection: Sendable, Equatable {
     public let levels: [Int]
     public let states: [Int]
     public let hash: String
-    public let bootMatches: Bool
-    public let dspMatches: Bool
     let channel: UInt8
     let peer: [UInt8]
-    var observed: [ProgramPair] = []
+    var observed: [ProgramPair]
 
     public var current: Firmware? { Firmware.matching(hash) }
     public var known: Bool {
         sdk == Flash.sdk && build == Flash.build && version == Flash.version
-            && current != nil
+            && current != nil && profileID == "A3065-R1"
     }
-    public var hardwareMatches: Bool { bootMatches && dspMatches }
+    public var profileID: String? { ProgramPair.profile(observed) }
+    public var hardwareMatches: Bool { profileID != nil }
     public var fast: Bool { known && hardwareMatches && backupIssue == nil }
     // Read-only identity proof is independent of the version stored by the
     // accessory. Unknown programs cannot become an installation source here.
@@ -199,7 +208,7 @@ public struct Inspection: Sendable, Equatable {
     func sameAs(_ other: Inspection) -> Bool {
         sdk == other.sdk && build == other.build && version == other.version && states == other.states
             && hash == other.hash && channel == other.channel && peer == other.peer
-            && bootMatches == other.bootMatches && dspMatches == other.dspMatches && observed == other.observed
+            && observed == other.observed
     }
     public var report: Report {
         Report(

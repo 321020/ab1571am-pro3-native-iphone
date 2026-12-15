@@ -1,6 +1,6 @@
 // Only fixed, non-identifying observations may enter this object.
 // The UI never serializes an Error, profile, transport, archive, UUID or raw response.
-import {ORIGINAL,PATCHED,POPUP_MCU,targetForHash,BOOT,DSP,sha256,inspectConfigPair,hardwareDifferences} from './firmware.mjs'
+import {ORIGINAL,PATCHED,POPUP_MCU,targetForHash,BOOT,DSP,sha256,inspectConfigPair,hardwareDifferences,programProfile} from './firmware.mjs'
 import {capturePrograms} from './programs.mjs'
 import {newEvidence,programMap} from './evidence.mjs'
 export const reportURL='https://www.helious.xyz/pro3/api/report'
@@ -55,7 +55,7 @@ export function configFindings(r) {
  return issues
 }
 export function deviceIssue(r) {
- if([r.a,r.b].some(e=>e.boot!==unknown&&e.boot!==BOOT||e.dsp!==unknown&&e.dsp!==DSP))return 'D112'
+ if(!programProfile([r.a,r.b]) && [r.a,r.b].some(e=>e.boot!==unknown&&e.boot!==BOOT||e.dsp!==unknown&&e.dsp!==DSP))return 'D112'
  if(['same','missing'].includes(r.binding))return 'D203'
  if(['ff','zero','equal'].includes(r.sample)&&r.binding!=='distinct')return 'D201'
  if(r.a.mcu!==unknown && !targetForHash(r.a.mcu))return 'D305'

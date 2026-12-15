@@ -2,7 +2,7 @@
 // No external files, address inputs, generic writes, automatic retries or erase.
 import {fault,insist,note} from './evidence.mjs'
 import { frame } from './reader.mjs'
-import { releaseFor, targetForHash, sha256, isIssuedRelease, activeCandidate, MODEL, programRegions, validDigest, FAST_VERSION as VERSION } from './firmware.mjs'
+import { releaseFor, targetForHash, sha256, isIssuedRelease, activeCandidate, MODEL, programRegions, programProfile, validDigest, FAST_VERSION as VERSION } from './firmware.mjs'
 
 const START = 0x4b1000, LENGTH = 0x23f000, READY = 0x0311
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -109,6 +109,8 @@ export async function checkHardware(link, onRegion) {
     onRegion?.(role,ear.boot,ear.dsp)
   }
   Object.freeze(checks.byEar)
+  checks.profileID=programProfile(checks.byEar)?.id ?? null
+  if(checks.profileID) checks.boot=checks.dsp=true
   return Object.freeze(checks)
 }
 export async function inspect(link,{readOnly=false}={}) {
@@ -121,11 +123,13 @@ export async function inspect(link,{readOnly=false}={}) {
 }
 export function supportsPackage(device,profile) {
   return profile?.model===MODEL && profile.peer?.length===2 && profile.peer[0]===5 &&
+    (!profile.hardware?.byEar || !!programProfile(profile.hardware.byEar)) &&
     profile.hardware?.boot!==false && profile.hardware?.dsp!==false &&
     !!profile.build && !!profile.sdk && /^[a-f0-9]{64}$/.test(device.hash)
 }
 export function testedSource(device,profile) {
-  return profile?.knownBuild === true && device.version===VERSION && targetForHash(device.hash)!==null
+  return profile?.knownBuild === true && (!profile.hardware?.byEar || profile.hardware.profileID==='A3065-R1') &&
+    device.version===VERSION && targetForHash(device.hash)!==null
 }
 export function allowsActive(image,source,target) {
   return activeCandidate(image,source,target) && source.version===VERSION

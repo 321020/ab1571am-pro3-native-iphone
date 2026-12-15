@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {BOOT,DSP,ORIGINAL,verifyObservedPrograms} from '../dist/firmware.mjs'
+import {BOOT,DSP,ORIGINAL,verifyObservedPrograms,programCatalog,programProfile,validDigest,describeProgramDifferences,verifyHardware} from '../dist/firmware.mjs'
 import {frame,canCheckPair,canFastBackup} from '../dist/reader.mjs'
 import {checkHardware,eligible} from '../dist/fota.mjs'
 import {newReport} from '../dist/diagnostic.mjs'
@@ -29,6 +29,34 @@ function simulate(kind, role=1) {
   return {link,counts}
 }
 const rows=JSON.parse(readFileSync(new URL('./a3065-policy.json',import.meta.url),'utf8'))
+test('diagnostic prefix hints distinguish tail-only differences and never authorize them',
+ {skip:!process.env.PRO3_CONNECTED || !process.env.PRO3_PEER},async()=>{
+  const images=[process.env.PRO3_CONNECTED,process.env.PRO3_PEER].map(file=>new Uint8Array(readFileSync(file)))
+  assert.equal(await describeProgramDifferences(images),'')
+  for(const [i,start,n,label] of [[0,0x3000,38128,'连接耳启动程序'],[1,0x14000,767420,'另一耳音频程序']]){
+    const a=images[i]
+    for(const [offset,suffix] of [[n,'仅在参考机的尾部空白范围内有差异'],[n-1,'在参考机尾部空白范围之前已有差异']]){
+      a[start+offset]^=1
+      assert.equal(await describeProgramDifferences(images),label+suffix)
+      await assert.rejects(verifyHardware(images,ORIGINAL),new RegExp(label.slice(3)))
+      a[start+offset]^=1
+    }
+  }
+})
+test('the iOS and browser program catalog admits only one complete row for both ears',()=>{
+  assert.deepEqual(programCatalog,JSON.parse(readFileSync(new URL('./a3065-catalog.json',import.meta.url))))
+  assert.ok(Object.isFrozen(programCatalog))
+  assert.equal(new Set(programCatalog.map(x=>x.id)).size,programCatalog.length)
+  assert.equal(new Set(programCatalog.map(x=>x.boot+x.dsp)).size,programCatalog.length)
+  for(const row of programCatalog){
+    assert.ok(Object.isFrozen(row) && validDigest(row.boot) && validDigest(row.dsp))
+    const ear={boot:row.boot,dsp:row.dsp}, other={...ear,dsp:'ab'.repeat(32)}
+    assert.equal(programProfile([ear,ear]),row)
+    for(const bad of [[ear],Array(2),[ear,ear,ear],[ear,other],[other,other],[{...ear,boot:'0'.repeat(64)},ear]]){
+      assert.equal(programProfile(bad),null)
+    }
+  }
+})
 test('shared A3065 policy: read-only pair proof, fast eligibility and installation are independent',async()=>{
  for(const r of rows){
   const {link}=simulate(r.case)

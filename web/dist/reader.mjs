@@ -345,6 +345,7 @@ export function canCheckPair(profile, device) {
 
 export function canFastBackup(profile, device) {
   return device?.version===FAST_VERSION && profile?.hardware?.boot===true &&
+    (!profile.hardware.byEar || profile.hardware.profileID==='A3065-R1') &&
     profile.hardware.dsp===true && canCheckPair(profile,device)
 }
 
@@ -440,7 +441,7 @@ export async function matchPair(link, peer, before, allowSwap = false, profile, 
   if(snapshotKeys)compareAnchors(link,await liveBindings(link,peer),snapshotKeys,allowSwap)
 }
 
-async function liveBindings(link,peer) {
+export async function liveBindings(link,peer) {
   const seen=[]
   for(const route of [null,peer]) {
     const fields=[]

@@ -3,6 +3,23 @@ import XCTest
 @testable import EarbudCore
 
 final class ReportTests: XCTestCase {
+    func testSharedProgramCatalogRequiresMatchingPairs() throws {
+        let input = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+            .appendingPathComponent("web/tests/a3065-catalog.json")
+        let fixture = try JSONDecoder().decode([[String:String]].self, from: Data(contentsOf: input))
+        XCTAssertEqual(fixture, ProgramPair.catalog.map {
+            ["id": $0.id, "boot": $0.programs.boot, "dsp": $0.programs.dsp]
+        })
+        for item in ProgramPair.catalog {
+            let pair = item.programs
+            let other = ProgramPair(boot: pair.boot, dsp: String(repeating: "ab", count: 32))
+            XCTAssertEqual(ProgramPair.profile([pair, pair]), item.id)
+            XCTAssertNil(ProgramPair.profile([pair]))
+            XCTAssertNil(ProgramPair.profile([pair, other]))
+            XCTAssertNil(ProgramPair.profile([other, other]))
+        }
+    }
+
     func testSharedA3065Compatibility() throws {
         struct Row: Decodable {
             let version: String
@@ -22,7 +39,7 @@ final class ReportTests: XCTestCase {
                 sdk: Flash.sdk, build: Flash.build, version: row.version,
                 levels: [100, kind == "low" ? 59 : 100],
                 states: kind == "mixed" ? [65535,257] : (kind == "busy" ? [785,785] : [65535,65535]),
-                hash: Firmware.original.runningHash, bootMatches: boot, dspMatches: dsp,
+                hash: Firmware.original.runningHash,
                 channel: 1, peer: [5,6], observed: [
                     ProgramPair(boot: Flash.bootHash, dsp: Flash.dspHash),
                     ProgramPair(boot: boot ? Flash.bootHash : mismatch, dsp: dsp ? Flash.dspHash : mismatch)
@@ -46,8 +63,8 @@ final class ReportTests: XCTestCase {
     func testAllWebsiteTargetsAreDistinctAndPopupIsTheDefault() throws {
         let observed = Inspection(
             sdk: Flash.sdk, build: Flash.build, version: Flash.version,
-            levels: [81, 80], states: [257, 257], hash: ProbeResult.popupHash, bootMatches: true,
-            dspMatches: true, channel: 0, peer: [5, 6])
+            levels: [81, 80], states: [257, 257], hash: ProbeResult.popupHash, channel: 0, peer: [5, 6],
+            observed: Array(repeating: ProgramPair(boot: Flash.bootHash, dsp: Flash.dspHash), count: 2))
         XCTAssertEqual(observed.report.variant, "原生控制弹窗版")
         XCTAssertTrue(observed.fast)
         XCTAssertEqual(observed.current, .popup)

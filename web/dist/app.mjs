@@ -1,5 +1,6 @@
 import {connect,authorizedPorts} from './serial.mjs'
-import {identifyModel, backup, fastBackup, canFastBackup, pairSamples, matchPair,checkBindings} from './reader.mjs'
+import {identifyModel, backup, fastBackup, canFastBackup, pairSamples, matchPair,checkBindings,liveBindings} from './reader.mjs'
+import {receiptKey as key,parseReceipt,makeReceipt,reserveReceipt,matchReceipt,clearReceipt} from './receipt.mjs'
 import {targetForHash,releaseFor,POPUP_PACKAGE,UPGRADE,ROLLBACK,prepareRelease,verifySnapshot,checkStagedSnapshot,backupBindings,isIssuedRelease} from './firmware.mjs'
 import {inspect, eligible, backupEligible, supportsPackage, testedSource, stage,checkHardware,allowsActive} from './fota.mjs'
 import {makeArchive,readArchive} from './archive.mjs'
@@ -10,18 +11,19 @@ import {featureAdvice} from './features.mjs'
 import {fault} from './evidence.mjs'
 import {mountSupport,userMessage} from './support.mjs'
 import {mountFlow} from './flow.mjs'
+import {describeProgramDifferences} from './firmware.mjs'
 
 const $ = id => document.getElementById(id)
 const radios = [...document.querySelectorAll('[name=target]')]
 const bar = document.querySelector('progress')
 const names = {popup:'iPhone 原生控制弹窗版',upgrade:'iPhone 原生控制版',rollback:'原版固件'}
-const key = 'pro3-awaiting-verification'
 const available = window.isSecureContext && window.top === window.self &&
   !!navigator.serial?.requestPort && !!crypto.subtle &&
   (document.permissionsPolicy ?? document.featurePolicy)?.allowsFeature?.('serial') !== false
 let phase='idle', choice='popup', link, peer, device, image, zip, samples, transaction
 let profile, authorized=false, snapshots, packageIssue='', restoreFrom=null
 let pending, oldPair, wake, readController, saved=false, operation='', busy=false, resumeStaged=false
+let receipt, legacyBindings, receiptError=false
 let timer, timing, confirmedPlan, liveFeatures
 let transferKey={}, downloadJob, downloadPending=false
 let log=newReport('web')
@@ -36,9 +38,9 @@ function diagnose(err,code) {
   } catch { /* Keep the original failure and backup controls usable. */ }
 }
 try {
-  const marker=localStorage.getItem(key)
-  if (Object.hasOwn(names,marker)) {pending=marker;choice=marker}
-} catch {}
+  receipt=parseReceipt(localStorage.getItem(key))
+  if(receipt)pending=choice=receipt.target
+} catch { receiptError=true }
 const flow=mountFlow(log.r.platform,!!pending)
 const support=mountSupport(flow)
 $('pHash').textContent=POPUP_PACKAGE
@@ -247,18 +249,18 @@ function render() {
     '当前浏览器无法访问蓝牙串口。请使用桌面 Chrome 或安卓 Chrome 138 及以上版本。'
   $('reuse').hidden=!available || !authorized || busy || connected || phase==='stopped'
   $('reuse').textContent=pending?'复核已授权耳机':'连接已授权耳机'
-  $('pickArchive').disabled=busy || writing || !!pending || phase==='stopped' || held
+  $('pickArchive').disabled=busy || writing || receiptError || (!!pending && !receipt?.legacy) || phase==='stopped' || held
   $('restoreBox').hidden=writing || held
   $('duration').hidden=!!pending || busy || writing || !!zip || phase==='stopped'
   $('durationLabel').textContent='快速刷写约 10–15 分钟'
   $('durationInfo').textContent='选好固件后，网页会先备份双耳，再请你确认写入和安装。总用时还会受到网络下载速度和蓝牙连接影响。'
   $('preflight').hidden=!connected
-  const compatible=connected && supportsPackage(device,profile) && !packageIssue
+  const compatible=connected && supportsPackage(device,profile) && !packageIssue && !receiptError
   if(connected) {
     $('model').textContent=profile.model+' · AB157x'
     $('version').textContent=device.version
     $('build').textContent=profile.build
-    $('hardware').textContent=profile.hardware.boot && profile.hardware.dsp?'两耳均匹配':'仅备份'
+    $('hardware').textContent=profile.hardware.profileID ? profile.hardware.profileID+' · 双耳匹配' : '未验证的组合 · 仅备份'
     $('deviceHash').textContent=device.hash
     $('states').textContent='连接耳 / 另一耳状态　'+device.state.map(n=>'0x'+n.toString(16).padStart(4,'0')).join(' / ')
     $('access').textContent=compatible?(testedSource(device,profile)?'可选择固件':'选择后自动检查'):'仅备份'
@@ -296,7 +298,7 @@ function render() {
   if (busy) $('next').hidden=true
   if (phase==='idle' && choice) details('已选 '+names[choice],available?'请先连接耳机检查兼容性。选择版本不会开始刷写。':'请在安卓 Chrome 中打开此页并连接耳机。选择版本不会开始刷写。')
   if (phase==='connected') {
-    if (!compatible) return details('仅可备份',packageIssue || '无法核实硬件与成品包的兼容性。')
+    if (!compatible) return details('仅可备份',receiptError?'无法读取本机安装记录，请勿重复安装。':packageIssue || '无法核实硬件与成品包的兼容性。')
     if (!choice) return details('选择想安装的固件',testedSource(device,profile)?'网页会自动备份和检查。确认前不会写入。':'当前为其他版本。跨版本安装仅通过模拟测试。')
     try {
       eligible(device,choice,profile)
@@ -428,7 +430,7 @@ function openDevice(reuse){
   if(zip && !link)reset()
   log=newReport('web')
   log.r.target=pending||choice||'none'
-  if(pending)log.evidence.observe('review',-1,!!oldPair)
+  if(pending)log.evidence.observe('review',-1,!!oldPair || !!legacyBindings || !receipt.legacy)
   log.step('connect')
   flow.record('connect','start',0,'-',log.r.target)
   run('inspect',async()=>{
@@ -458,33 +460,41 @@ function openDevice(reuse){
     log.step('hardware')
     flow.record('hardware')
     profile.hardware=await checkHardware(link,log.region)
-    if(!profile.hardware.boot || !profile.hardware.dsp) {
+    if(!profile.hardware.profileID) {
       packageIssue='暂不支持安装，可在本机保存备份。'
       choice=''
     }
+    if(receiptError)choice=''
     if(!packageIssue)flow.record('hardware','ok',100)
     if(pending) {
       log.step('reboot')
       flow.record('reboot')
       if(oldPair) await matchPair(link,peer,oldPair,true,profile)
+      if(receipt.legacy){
+        if(!legacyBindings)throw fault(new Error('旧版未记录耳机身份，请先选择安装前保存的双耳备份 ZIP。'),'review')
+        await checkBindings(link,peer,legacyBindings)
+      }else{
+        await matchReceipt(receipt,profile.hardware.profileID,await liveBindings(link,peer))
+      }
       const expected=releaseFor(pending).hash
       if(packageIssue || checked.hash!==expected || !checked.state.every(x=>x===0x0101))
         throw fault(new Error('当前双耳未同时满足目标主控哈希和安装完成状态。'),'review')
-      const known=!!oldPair
+      const known=!receipt.legacy
       const verified=names[pending]
       const aftercare=pending!=='rollback'?' 请断开刷机端，戴好双耳，在 iPhone 的蓝牙设置中测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。':''
-      localStorage.removeItem(key)
-      pending=oldPair=null
+      if(link.closed || readController.signal.aborted) throw fault(new Error('复核连接已失效。'),'review')
+      clearReceipt(localStorage,receipt)
+      pending=oldPair=receipt=legacyBindings=null
       log.step('complete')
       flow.record('reboot','ok',100)
       flow.record('complete','ok',100)
       log.evidence.observe('reviewed')
       log.r.target='none'
       choice=''
-      show((known?'安装已复核。':'已复核当前所选设备，页面重载后无法确认是否为原设备。')+'双耳实际主控均为'+verified+'，耳机报告安装完成。'+aftercare,'success')
+      show((known?'安装已复核。':'已核对当前双耳与所选旧备份。')+'双耳实际主控均为'+verified+'，耳机报告安装完成。'+aftercare,'success')
     }
     device=checked
-    if(!supportsPackage(device,profile)) {
+    if(receiptError || !supportsPackage(device,profile)) {
       choice=''
     } else if(choice && targetForHash(device.hash)===choice) {
       choice=''
@@ -577,7 +587,16 @@ $('pickArchive').onclick=()=>{
 $('archiveFile').onchange=async()=>{
   const file=$('archiveFile').files?.[0]
   $('archiveFile').value=''
-  if(!file || busy || pending || !['connected','idle','archived','prepared'].includes(phase)) return
+  if(file && !busy && phase==='idle' && pending && receipt?.legacy){
+    legacyBindings=null
+    return run('checking',async()=>{
+      const {images}=await readArchive(file)
+      legacyBindings=await backupBindings(images)
+      phase='idle'
+      show('已读取备份中的双耳凭据。请连接原耳机复核，无需再次安装。','note')
+    })
+  }
+  if(!file || busy || pending || receiptError || !['connected','idle','archived','prepared'].includes(phase)) return
   clearChoice()
   const report=$('fileStatus')
   const originalPhase=phase
@@ -674,6 +693,8 @@ function prepare() {
     // optional attachment available only now, without another failure event.
     if(packageIssue){
       // Keep the failure attributed to hardware, not the successful archive.
+      const differences=await describeProgramDifferences(backups)
+      if(differences)packageIssue=differences+'。尚未验证这套组合，请保存备份。'
       log.step('hardware')
       log.progress(0,1)
       support.show(log.snapshot(null,'D112'),{inlineOnly:true})
@@ -708,7 +729,7 @@ function confirmAction(commit) {
   $('confirmText').textContent='目标为 '+names[choice]+'。'+
     (!testedSource(device,profile)?'跨版本安装仅经过离线验证，未适配的现有版本可能无法刷回。':'')+
     (choice==='rollback'?'回退仅恢复主控程序，保留设备配置。':commit?'':'仅更新主控，保留原配置。'+featureAdvice(liveFeatures,choice))+
-    (commit?'再次核对双耳哈希与电量后，只发送一次提交指令。重启后请重连复核。'
+    (commit?'核对双耳与电量后只提交一次。本浏览器会保存目标和本次双耳校验凭据，重连复核通过后删除。'
       :resumeStaged?'将重新核验已暂存的成品包，不重复写入数据页。仍需单独确认安装。'
       :(quick?'样机双耳写入约 1–2 分钟。':'此版本的双耳写入约 13 分钟。')+'请暂停播放、结束通话并保持亮屏。写入后仍需单独确认安装。')
   $('consent').textContent=commit?'我确认安装所选固件，重启期间不会再次提交。':resumeStaged?'我已保存备份，了解风险并同意重新核验。':'我已保存备份、暂停播放并结束通话，了解风险并同意写入。'
@@ -744,17 +765,17 @@ $('approve').onclick=()=>{
     log.r.mode=resumeStaged?'resume':confirmedPlan.mode
     log.r.percent=0
     details('重新检查双耳',(resumeStaged?'正在复核已有暂存包。':'写入期间请勿播放音频或接打电话。')+'请保持连接，勿将耳机放回充电仓。暂存后还需要你单独确认安装。')
-    if(localStorage.getItem(key)) throw fault(new Error('还有一次安装结果待复核。'),'pending')
+    if(receiptError || localStorage.getItem(key)!==null) throw fault(new Error('无法确认上次安装记录，已停止。'),'pending')
     await identifyModel(link,profile)
     const hw=await checkHardware(link)
-    if(!hw.boot || !hw.dsp) throw new Error('启动程序或 DSP 与预检时不符。')
+    if(!hw.profileID || hw.profileID!==profile.hardware.profileID) throw new Error('启动程序或 DSP 与预检时不符。')
     if(!supportsPackage(device,profile) || !isIssuedRelease(image,device,choice) ||
       (await checkStagedSnapshot(snapshots,choice))!==resumeStaged) throw new Error('固件或暂存区不符合写入条件。')
     if(restoreFrom) await checkBindings(link,peer,restoreFrom.proofs)
     await matchPair(link,peer,samples,false,profile,await backupBindings(snapshots))
     if(!planIsCurrent()) throw fault(new Error('连接或目标固件已变化，已停止。'),'retry-check')
     transaction=await stage(link,choice,image,device,update,undefined,resumeStaged,confirmedPlan.mode,()=>{
-      if(document.hidden || pending || localStorage.getItem(key))
+      if(document.hidden || pending || localStorage.getItem(key)!==null)
         throw fault(new Error('页面状态变化或另一次安装尚未复核，已停止。'),document.hidden?'hidden':'pending')
     })
     phase='staged'
@@ -767,9 +788,11 @@ $('approve').onclick=()=>{
     log.step('committing')
     flow.record('committing')
     details('正在复核并提交','请勿关闭页面、切换应用或重复操作。')
+    const intent=await makeReceipt(choice,profile.hardware.profileID,await backupBindings(snapshots))
     await transaction.commit(()=>{
-      if(document.hidden || localStorage.getItem(key)) throw fault(new Error('页面状态变化或已有待复核的提交，已停止。'),document.hidden?'hidden':'pending')
-      localStorage.setItem(key,choice)
+      if(document.hidden || pending || intent.target!==choice) throw fault(new Error('页面状态变化或已有待复核的提交，已停止。'),document.hidden?'hidden':'pending')
+      reserveReceipt(localStorage,intent)
+      receipt=intent
       pending=choice
       oldPair=samples
       log.step('sent')
@@ -785,6 +808,8 @@ window.addEventListener('beforeunload',e=>{
   if (['backup','downloading','staging','staged','committing'].includes(phase)) { e.preventDefault(); e.returnValue=true }
 })
 window.addEventListener('pagehide',()=>{flow.leave();reset();endWake()})
-if(pending) show('上次提交尚未复核。请勿重复刷写，连接上次的耳机检查双耳状态。')
+if(receiptError) show('无法读取本机安装记录，仅可检查和备份。请勿重复安装。')
+else if(receipt?.legacy) show('旧版安装待复核。请先选择安装前保存的备份 ZIP，再连接原耳机。请勿重复安装。')
+else if(pending) show('上次提交尚未复核。请勿重复刷写，连接上次的耳机检查双耳状态。')
 render()
 checkAuthorization()
