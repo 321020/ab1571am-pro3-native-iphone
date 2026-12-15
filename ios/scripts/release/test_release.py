@@ -61,9 +61,12 @@ class GuardTests(unittest.TestCase):
         info = plistlib.loads((tf.ROOT / "Config" / "Info.plist").read_bytes())
         info.update(CFBundleIdentifier=ID, CFBundleVersion=IDS[2], CFBundleShortVersionString=IDS[1],
                     CFBundleExecutable=tf.SCHEME, CFBundleSupportedPlatforms=["iPhoneOS"], UIDeviceFamily=[1],
-                    MinimumOSVersion="16.0", CFBundleIcons={"CFBundlePrimaryIcon":{"CFBundleIconName":"AppIcon"}})
+                    DTSDKName="iphoneos27.2", MinimumOSVersion="16.0",
+                    CFBundleIcons={"CFBundlePrimaryIcon":{"CFBundleIconName":"AppIcon"}})
         tf.verify_payload(info,IDS)
-        for changes in [{"NSBluetoothAlwaysUsageDescription":"read-only"}, {"UIDeviceFamily":[2]},
+        for changes in [{"DTSDKName": "iphoneos26.5"}, {"DTSDKName": "iphonesimulator27.2"},
+                        {"DTSDKName": None}, {"MinimumOSVersion": "27.2"},
+                        {"NSBluetoothAlwaysUsageDescription":"read-only"}, {"UIDeviceFamily":[2]},
                         {"NSAppTransportSecurity":{"NSAllowsArbitraryLoads":True}}]:
             with self.assertRaises(ReleaseError):
                 tf.verify_payload({**info,**changes},IDS)

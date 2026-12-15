@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / "EarbudLab.xcodeproj"
 SCHEME = "EarbudLab"
 DEFAULT_ID = "xyz.helious.earbudlab"
+RELEASE_SDK = "27.2"
 ASC_KEYS = ("ASC_KEY_ID", "ASC_ISSUER_ID", "ASC_KEY_P8_BASE64")
 SIGN_KEYS = ("IOS_DISTRIBUTION_P12_BASE64", "IOS_DISTRIBUTION_P12_PASSWORD", "IOS_PROFILE_BASE64")
 
@@ -99,8 +100,8 @@ def export_options(bundle, team, profile, identity):
 def tools():
     xcode = run("xcodebuild", "-version").decode().splitlines()[0]
     sdk = run("xcrun", "--sdk", "iphoneos", "--show-sdk-version").decode().strip()
-    require(int(xcode.split()[1].split(".")[0]) >= 26 and int(sdk.split(".")[0]) >= 26,
-            "Xcode 26 and iOS SDK 26 or newer required.")
+    require(xcode == "Xcode " + RELEASE_SDK and sdk == RELEASE_SDK,
+            "Select Xcode " + RELEASE_SDK + " and its matching iPhoneOS SDK.")
     help_text = run("xcodebuild", "-help").decode(errors="replace")
     for option in ("app-store-connect", "testFlightInternalTestingOnly", "manageAppVersionAndBuildNumber"):
         require(option in help_text, "Cannot confirm Xcode export option: " + option)
@@ -144,6 +145,8 @@ def verify_signing_settings(tmp, ids):
 
 def verify_payload(info, ids):
     bundle, version, number = ids
+    require(info.get("DTSDKName") == "iphoneos" + RELEASE_SDK,
+            "Unexpected iPhoneOS SDK in the archive or exported IPA.")
     require(info.get("CFBundleIdentifier") == bundle and info.get("CFBundleVersion") == number
             and info.get("CFBundleShortVersionString") == version,
             "Unexpected bundle ID, marketing version or build number.")
@@ -214,7 +217,8 @@ def archive(tmp, ids, signing=None):
         path = ROOT / ".build" / "testflight-check.json"
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
-    note(("Signed" if signing else "Unsigned") + f" archive verified: {bundle} · {version} ({number}), {arch}.")
+    note(("Signed" if signing else "Unsigned") + f" archive verified: {bundle} · {version} ({number}), {arch}, "
+         f"{info['DTSDKName']}, minimum iOS {info['MinimumOSVersion']}.")
     return target
 
 
@@ -281,10 +285,12 @@ def export_ipa(tmp, ids, signing, target):
     ipa = candidates[0]
     with zipfile.ZipFile(ipa) as z:
         require(z.testzip() is None, "IPA integrity failure.")
-        verify_payload(plistlib.loads(z.read("Payload/EarbudLab.app/Info.plist")), ids)
+        info = plistlib.loads(z.read("Payload/EarbudLab.app/Info.plist"))
+        verify_payload(info, ids)
         verify_privacy(z.read("Payload/EarbudLab.app/PrivacyInfo.xcprivacy"))
         inspect_files(z.namelist())
-    note("IPA checked locally. The signed IPA will not be published as a GitHub artifact.")
+    note(f"IPA verified with {info['DTSDKName']}, minimum iOS {info['MinimumOSVersion']}. "
+         "The signed IPA will not be published as a GitHub artifact.")
     return ipa
 
 

@@ -30,6 +30,8 @@ Windows 上的网页曾成功双向刷写。iPhone 使用另一种传输，模�
 
 ## 验证方法
 
+GitHub Actions 的构建、模拟器测试及 TestFlight 签名使用 Xcode 27.2 和 iOS 27.2 SDK。最低安装版本保持 iOS 16.0。归档及导出的 IPA 都会核对 SDK 和最低安装版本。Mac 上若装有多个版本，可先设置 `export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer`。
+
 在 macOS 从本目录运行 `bash scripts/build-mac.sh` 和 `bash scripts/test-simulator.sh`。Swift 核心也支持 Linux 上的 Swift 6.1 及 OpenSSL 开发库，运行 `bash scripts/check.sh`。iOS 与 macOS 的哈希实现来自系统 CryptoKit，Linux 的 CHash 仅供离线测试。
 
 公开 CI 使用合成设备做预检和消息边界测试，以及 iPhone 模拟器界面测试。手动 TestFlight 预演另用 App 的下载器验证三份已发布成品。自有设备全流程离线测试通过环境变量 `EARBUD_FIXTURES` 与 `EARBUD_EXPORTS` 指向仓库之外的私有目录。若未提供这些目录，涉及完整镜像的测试会明确跳过。请勿将个人固件、ZIP、原始日志或 Apple 密钥放入仓库。

@@ -2,6 +2,7 @@
 # Run the free report UI on an installed iPhone simulator. No account is required.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+EARBUD_IOS="${EARBUD_IOS:-27.2}"
 out="${EARBUD_RESULTS:-$PWD/.build/ui-$(date +%s)}"
 mkdir -p "$out"
 id="${EARBUD_SIMULATOR_ID:-}"
