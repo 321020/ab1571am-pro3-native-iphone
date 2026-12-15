@@ -19,6 +19,11 @@ struct Installation {
         try source.eligible(for: target)
         try require(source.hash == snapshot.hash, "当前主控与本次备份不同。")
         try snapshot.checkHardware()
+        if snapshot.continuity.samples[0] == snapshot.continuity.samples[1] {
+            try require(
+                source.canVerifyEqualSamples && snapshot.continuity.ordered.count == 2,
+                "两耳抽样相同，缺少可复核的双耳记录。")
+        }
         if let restore {
             try require(
                 restore.target == target && restore.bindings == snapshot.bindings,

@@ -106,11 +106,9 @@ struct Snapshot: Sendable {
         try require(
             bindings.count == 2 && bindings[0] != bindings[1],
             "无法核实两耳独立标识。")
-        if continuity.samples[0] == continuity.samples[1] {
-            try require(
-                coverage != nil && continuity.ordered.count == 2,
-                "两耳抽样相同，缺少可复核的双耳记录。")
-        }
+        // Coverage describes how bytes were read, not which ears supplied them.
+        // Imported ZIPs provide only a target and two distinct references. A
+        // fresh capture and ordered live comparison are mandatory for staging.
         for image in images {
             try require(
                 digest(image.subdata(in: Flash.boot)) == Flash.bootHash

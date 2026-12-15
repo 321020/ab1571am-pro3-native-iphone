@@ -84,28 +84,12 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         guard let info = inspection else { throw WorkflowError("请先检测双耳。") }
         try info.eligible(for: nil)
         do {
-            let range = 0x7ef000..<Flash.size
             let before = try await wire.inspect()
             try before.eligible(for: nil)
             try require(before.sameAs(info), "连接或固件已变化。")
-            var settings = [Settings]()
-            for index in 0...1 {
-                var area = Data(count: range.count)
-                let expected = try await wire.region(UInt8(index), range)
-                var count = 0
-                try await wire.pages(range, peer: index == 0 ? nil : info.peer) { pos, bytes in
-                    let offset = pos - range.lowerBound
-                    area.replaceSubrange(offset..<(offset + 256), with: bytes)
-                    count += 256
-                    progress(index == 0 ? "只读检查连接耳配置" : "只读检查另一耳配置",
-                        (Double(index) + Double(count) / Double(range.count)) / 2)
-                }
-                try require(count == range.count && digest(area) == expected, "单耳配置区校验失败。")
-                let item = try Settings(area: Data(area.suffix(65536)))
-                settings.append(item)
-                wire.support.ears[index].keys = item.diagnostics.keys
-                wire.support.ears[index].offsets = item.diagnostics.offsets
-                wire.support.info[index] = item.diagnostics.info
+            let settings = try await wire.verifiedSettings(peer: info.peer) { index, fraction in
+                progress(index == 0 ? "只读检查连接耳配置" : "只读检查另一耳配置",
+                    (Double(index) + fraction) / 2)
             }
             let after = try await wire.inspect()
             try checkLive()
@@ -113,7 +97,6 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
             try after.eligible(for: nil)
             inspection = after
             let bindings = settings.compactMap { $0.binding }
-            wire.support.binding = bindings.count < 2 ? "missing" : bindings[0] == bindings[1] ? "same" : "distinct"
             return PairDiagnostic(source: "已连接的双耳", hash: after.hash, hardwareMatches: after.hardwareMatches,
                 bindings: bindings, features: settings.map { $0.features })
         } catch {
@@ -208,7 +191,7 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
             try current.eligible(for: target)
             try require(current.sameAs(before), "连接耳、硬件或固件已变化。")
             try await matchLive(plan.bindings, current.peer)
-            _ = try await wire.continuity(current, expected: snapshot.continuity)
+            _ = try await wire.continuity(current, expected: snapshot.continuity, beforeStage: true)
             try checkLive()
             step = .writing
             try await wire.programPair(plan, source: current, foreground: foreground, progress: progress)

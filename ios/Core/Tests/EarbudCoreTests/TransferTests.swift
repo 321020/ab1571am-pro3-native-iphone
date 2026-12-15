@@ -32,6 +32,8 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
     var switching = false
     var committed = false
     var incompatible = false
+    var interfaceVersion = Flash.version
+    var configDigests = 0
 
     func close() { connected = false }
     func nextFrame(timeout: TimeInterval) async throws -> Data {
@@ -158,7 +160,7 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
         case 0xcd4: try raw([0, UInt8(activeRole)])
         case 0xcd6: try done([p[0], UInt8(charge[Int(p[0]) ^ activeRole])])
         case 0x1c07:
-            let ver = Array((incompatible ? "V310.1.865.12" : Flash.version).utf8)
+            let ver = Array((incompatible ? "V310.1.865.12" : interfaceVersion).utf8)
             try done([p[0], UInt8(ver.count)] + ver)
         case 0x1c12: try done(little(roleState[activeRole], 2) + little(roleState[activeRole ^ 1], 2))
         case 0x1c14:
@@ -187,6 +189,10 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
                 a = end
             }
             if fault == "bad-digest" && q[0] == 21 { hash[0] ^= 2 }
+            if start == 0x7ef000 {
+                configDigests += 1
+                if fault == "late-config" && configDigests == 4 { hash[0] ^= 1 }
+            }
             try done(p + hash)
         case 0x1c08:
             try check(splitTests == 4 && p.count == 2 && p[0] == 3)
@@ -321,6 +327,106 @@ final class TransferTests: XCTestCase {
         pair.archiveImages = try LocalArchive.decode(input).images
         pair.targetBytes = try file(target.fileName)
         return (pair, restore)
+    }
+
+    // Public regression. Only the preflight is mocked as a pinned program.
+    // The readbacks and digests below use two independent synthetic NVDM areas.
+    @MainActor func testFullBackupEqualSampleGuard() async throws {
+        let images = try syntheticPair().1.images
+        for scenario in ["ok", "copies", "config-corrupt", "wrong-pair", "unknown", "late-config"] {
+            let link = Pair()
+            link.interfaceVersion = "V310.1.865.12"
+            link.incompatible = scenario == "unknown"
+            let wire = Wire(link, pause: { _ in })
+            let info = try await wire.inspect()
+            XCTAssertFalse(info.fast)
+            link.archiveImages = scenario == "copies" ? [images[0],images[0]] : images
+            link.fault = scenario
+            do {
+                if scenario == "late-config" {
+                    _ = try await wire.capture(info) { _, _ in }
+                    XCTFail("Changed configuration digest must stop capture")
+                } else {
+                    let proof = try await wire.continuity(info)
+                    XCTAssertEqual(scenario, "ok")
+                    XCTAssertEqual(proof.ordered.count, 2)
+                    XCTAssertEqual(wire.support.sample, "ff")
+                    XCTAssertEqual(wire.support.binding, "distinct")
+                    link.archiveImages = Array(images.reversed())
+                    do {
+                        _ = try await wire.continuity(info, expected: proof)
+                        XCTFail("Reversed roles must stop capture")
+                    } catch {
+                        XCTAssertTrue(error.localizedDescription.contains("顺序"))
+                    }
+                }
+            } catch {
+                switch scenario {
+                case "unknown":
+                    XCTAssertEqual(link.configDigests, 0)
+                    XCTAssertTrue(error.localizedDescription.contains("抽样相同"))
+                case "config-corrupt", "late-config":
+                    XCTAssertTrue(error.localizedDescription.contains("配置区校验失败"))
+                    if scenario == "late-config" { XCTAssertEqual(link.configDigests, 4) }
+                case "copies", "wrong-pair":
+                    XCTAssertTrue(error.localizedDescription.contains("识别记录"))
+                default: throw error
+                }
+            }
+            XCTAssertNil(link.calls[0x1c08])
+            XCTAssertNil(link.calls[0x402])
+            XCTAssertNil(link.calls[0x1c11])
+        }
+    }
+
+    @MainActor func testSameWebD201Archive() async throws {
+        let (link, _) = try fixture(.popup, from: .original)
+        var pair = try XCTUnwrap(link.archiveImages)
+        if let path = ProcessInfo.processInfo.environment["EARBUD_D201_ZIP"] {
+            let web = try Data(contentsOf: URL(fileURLWithPath: path))
+            print("Web full ZIP SHA256 " + digest(web))
+            let decoded = try LocalArchive.decode(web)
+            XCTAssertNil(decoded.coverage)
+            pair = decoded.images
+            XCTAssertNoThrow(try BackupReference.read(web))
+        } else {
+            for i in 0...1 {
+                pair[i].replaceSubrange(0x7f0000..<Flash.size, with: syntheticSettings(UInt8(11+i*22), [0,1,0]))
+            }
+        }
+        link.archiveImages = pair
+        link.interfaceVersion = "V310.1.865.12"
+        link.roleState = [65535,65535]
+        link.charge = [100,100]
+        let session = EarbudSession(testLink: link, pause: { _ in })
+        let info = try await session.inspect()
+        XCTAssertEqual(info.current, .original)
+        XCTAssertFalse(info.fast)
+        let zip = try await session.backup()
+        XCTAssertEqual(session.support.sample, "ff")
+        XCTAssertEqual(session.support.binding, "distinct")
+        XCTAssertEqual(link.configDigests, 4)
+        let backup = try LocalArchive.decode(zip)
+        XCTAssertNil(backup.coverage)
+        XCTAssertTrue(backup.images == pair)
+        XCTAssertEqual(try BackupReference.read(zip).target, .original)
+        if let path = ProcessInfo.processInfo.environment["EARBUD_EXPORTS"] {
+            try zip.write(to: URL(fileURLWithPath: path + "/ios-d201.zip"), options: .atomic)
+        }
+        try session.confirmExport(of: zip)
+        try await session.prepare(.popup, package: XCTUnwrap(link.targetBytes))
+        XCTAssertFalse(session.usesActive)
+        XCTAssertTrue(link.modes.isEmpty)
+        link.archiveImages = Array(pair.reversed())
+        do {
+            try await session.stage(confirmed: .popup, foreground: { true })
+            XCTFail("Wrong role order must stop before staging")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("顺序"))
+        }
+        XCTAssertTrue(link.modes.isEmpty)
+        XCTAssertNil(link.calls[0x402])
+        XCTAssertNil(link.calls[0x1c11])
     }
 
     @MainActor func testPreferencesDoNotBlockAndIdenticalSamplesNeedOrderedProof() async throws {

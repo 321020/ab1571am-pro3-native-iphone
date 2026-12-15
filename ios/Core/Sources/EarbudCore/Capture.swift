@@ -28,7 +28,9 @@ private let sections = [
 extension Wire {
     func capture(_ info: Inspection, progress: OperationProgress) async throws -> Snapshot {
         try info.eligible(for: nil)
-        let initial = try await continuity(info)
+        let initial = try await continuity(info, verification: { role, fraction in
+            progress("核对双耳识别记录 \(Int((Double(role) + fraction) * 50))%", 0)
+        })
         var images = [Data]()
         var records = [Coverage]()
         for index in 0...1 {
@@ -85,6 +87,10 @@ extension Wire {
                 start = part.end
             }
             try require(start == Flash.size, "备份范围不完整。")
+            if !info.fast && !initial.ordered.isEmpty {
+                let expected = try await region(UInt8(index), Flash.configRegion)
+                try require(digest(data[Flash.configRegion]) == expected, tag + "的配置区校验失败。")
+            }
             _ = try await continuity(info, expected: initial)
             images.append(data)
             record.blank = Flash.size - record.read - record.shared
@@ -94,7 +100,7 @@ extension Wire {
             }
         }
         let snapshot = try Snapshot(images, hash: info.hash, coverage: info.fast ? records : nil)
-        try require(snapshot.continuity == initial, "备份与初始双耳不匹配。")
+        try require(snapshot.continuity == initial, "备份与初始双耳的识别记录或连接顺序不匹配。")
         return snapshot
     }
 }

@@ -2,8 +2,7 @@ import Foundation
 
 public typealias OperationProgress = @MainActor (_ message: String, _ fraction: Double) -> Void
 
-// Only pinned fast captures can use identical samples. The unsorted
-// bindings must match both digest-checked images in their original order.
+// Equal samples require verified configuration and live, ordered identities.
 struct PairContinuity: Equatable, Sendable {
     let samples: [Data]
     let ordered: [String]
@@ -171,7 +170,41 @@ extension Wire {
         return proofs.sorted()
     }
 
-    func continuity(_ inspection: Inspection, expected: PairContinuity? = nil) async throws -> PairContinuity {
+    func verifiedSettings(
+        peer: [UInt8], samples: [Data]? = nil, progress: (Int, Double) -> Void
+    ) async throws -> [Settings] {
+        let range = Flash.configRegion
+        var settings = [Settings]()
+        for index in 0...1 {
+            var area = Data(count: range.count)
+            let expected = try await region(UInt8(index), range)
+            var count = 0
+            try await pages(range, peer: index == 0 ? nil : peer) { pos, bytes in
+                let offset = pos - range.lowerBound
+                area.replaceSubrange(offset..<(offset + 256), with: bytes)
+                count += 256
+                if count % 2048 == 0 { progress(index, Double(count) / Double(range.count)) }
+            }
+            try require(count == range.count && digest(area) == expected, "单耳配置区校验失败。")
+            if let samples {
+                let at = Flash.sample - range.lowerBound
+                try require(area[at..<(at + 256)].elementsEqual(samples[index]), "两耳数据与初始连接不符。")
+            }
+            let item = try Settings(area: Data(area.suffix(65536)))
+            settings.append(item)
+            support.ears[index].keys = item.diagnostics.keys
+            support.ears[index].offsets = item.diagnostics.offsets
+            support.info[index] = item.diagnostics.info
+        }
+        let keys = settings.compactMap { $0.binding }
+        support.binding = keys.count < 2 ? "missing" : keys[0] == keys[1] ? "same" : "distinct"
+        return settings
+    }
+
+    func continuity(
+        _ inspection: Inspection, expected: PairContinuity? = nil, beforeStage: Bool = false,
+        verification: (Int, Double) -> Void = { _, _ in }
+    ) async throws -> PairContinuity {
         let p = try await profile()
         try require(
             p.sdk == inspection.sdk && p.build == inspection.build && p.peer == inspection.peer,
@@ -181,8 +214,18 @@ extension Wire {
         if let expected { try require(expected.samples == pair, "两耳数据与初始连接不符。") }
         var ordered = [String]()
         if pair[0] == pair[1] {
-            try require(inspection.fast, "两耳抽样相同，当前设备无法完成独立核验。")
+            try require(inspection.canVerifyEqualSamples, "两耳抽样相同，当前设备无法完成独立核验。")
+            var checked: [String]?
+            if expected == nil || beforeStage {
+                let settings = try await verifiedSettings(peer: p.peer, samples: pair, progress: verification)
+                let keys = settings.compactMap { $0.binding }
+                try require(keys.count == 2 && keys[0] != keys[1], "双耳识别记录相同或缺失。")
+                let after = try await profile()
+                try require(after == p, "耳机或连接角色发生变化。")
+                checked = keys
+            }
             ordered = try await orderedBinding(p.peer)
+            if let checked { try require(ordered == checked, "配置与实时识别记录顺序不符。") }
         }
         let proof = PairContinuity(samples: pair, ordered: ordered)
         if let expected { try require(proof == expected, "两耳识别记录或连接顺序发生变化。") }

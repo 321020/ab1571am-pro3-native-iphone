@@ -50,6 +50,7 @@ enum Flash {
     static let boot = 0x3000..<0x13000
     static let dsp = 0x14000..<0x1ca000
     static let storage = 0x4b1000..<0x6f0000
+    static let configRegion = 0x7ef000..<size
     static let sample = 0x7f8300
     static let sdk = "IoT_SDK_for_BT_Audio_V3.10.0.c43sp_YFY_1"
     static let build = "2026/10/12 15:44:12 GMT +08:00"
@@ -152,6 +153,12 @@ public struct Inspection: Sendable, Equatable {
     }
     public var hardwareMatches: Bool { bootMatches && dspMatches }
     public var fast: Bool { known && hardwareMatches && backupIssue == nil }
+    // A pinned .12 program may prove identity using independent readbacks.
+    // Keep accelerated capture and Active transfer limited to the .11 path.
+    var canVerifyEqualSamples: Bool {
+        fast || (version == "V310.1.865.12" && sdk == Flash.sdk && build == Flash.build
+            && current != nil && hardwareMatches && backupIssue == nil)
+    }
     public var backupIssue: String? {
         guard states.count == 2, states[0] == states[1], [0xffff, 0x0101].contains(states[0]) else {
             return "两耳状态不一致或安装尚未完成。请先复核，切勿重复提交。"
