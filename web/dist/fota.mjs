@@ -1,7 +1,9 @@
 // Constrained to the pinned containers for this Pro 3 build.
 // No external files, address inputs, generic writes, automatic retries or erase.
 import {fault,insist,note} from './evidence.mjs'
-import { frame } from './reader.mjs'
+import { frame,updateProduct } from './reader.mjs'
+import {chooseUpdate} from './updates.mjs'
+import {fetchRelease,POPUP_PACKAGE,POPUP_MCU} from './firmware.mjs'
 import { releaseFor, targetForHash, sha256, isIssuedRelease, activeCandidate, MODEL, programRegions, programProfile, validDigest, FAST_VERSION as VERSION } from './firmware.mjs'
 
 const START = 0x4b1000, LENGTH = 0x23f000, READY = 0x0311
@@ -42,7 +44,8 @@ async function battery(link, session=false) {
   }
   return levels
 }
-function charged(levels) {
+function charged(levels,online=false) {
+  if(online)return check(levels.every(n=>n>20),'两只耳机的电量都需高于 20%，请充电后再试。')
   check(levels.every(n=>n>=60),'两只耳机的电量都需要达到 60%，请先充电。')
 }
 async function states(link, session=false) {
@@ -51,7 +54,7 @@ async function states(link, session=false) {
   for(const i of [0,1])note(link,'state',i,word(s,2*i))
   return [word(s,0),word(s,2)]
 }
-async function info(link,readOnly=false) {
+async function info(link,readOnly=false,online=false) {
   const ch = await ask(link,0xcd4,[],{ack:true})
   check(ch.length===1 && ch[0]<=1,'无法确认连接耳。')
   note(link,'channel',-1,ch[0])
@@ -64,14 +67,14 @@ async function info(link,readOnly=false) {
     versions.push(String.fromCharCode(...v.subarray(2)))
     note(link,'version',role,versions[role])
   }
-  insist(versions[0]===versions[1] && versions[0].trim().length>0,'双耳固件版本不一致。','version-pair')
+  if(!online)insist(versions[0]===versions[1] && versions[0].trim().length>0,'双耳固件版本不一致。','version-pair')
   check(readOnly || versions[0]===VERSION,'该固件只允许只读检查和备份。')
   const state = await states(link)
   const p = await ask(link,0x1c14,[0])
   check(p.length===19 && p[0]===0 && [1,10].every(i=>
     p[i]===0 && u32(p,i+1)===START && u32(p,i+5)>=LENGTH+8192 && u32(p,i+5)<=0x33f000),
     '双耳升级分区不符合要求。')
-  return {channel:ch[0],levels,state,version:versions[0]}
+  return {channel:ch[0],levels,state,version:versions[0],...(online?{versions}: {})}
 }
 async function regionHash(link,role,offset,length,session) {
   const scope = [0,role,...le(offset),...le(length)]
@@ -120,6 +123,46 @@ export async function inspect(link,{readOnly=false}={}) {
   check(readOnly || targetForHash(hash)!==null,'主控镜像不匹配。相同版本号的其他批次也无法刷写。')
   insist(await checksum(link,1,false)===hash,'双耳当前固件不一致，请停止操作。','mcu-pair')
   return {...device,hash}
+}
+
+// Separate authority for a catalog update. No backup, current-program
+// whitelist, reference Boot/DSP or same-version requirement.
+const onlinePlans=new WeakMap()
+export async function inspectUpdate(link) {
+  const profile=await updateProduct(link)
+  const d=await info(link,true,true)
+  const hashes=[await checksum(link,0,false),await checksum(link,1,false)]
+  return {profile,device:{...d,hash:hashes[0],hashes}}
+}
+function updateReady(device) {
+  charged(device.levels,true)
+  check(device.state.every(x=>x===0xffff||x===0x101),'耳机有未结束的升级，请先复核。')
+}
+export async function downloadUpdate(link,catalog,initial,options={}) {
+  const {profile,device}=await inspectUpdate(link)
+  const entry=chooseUpdate(catalog,profile,device)
+  check(entry.status==='available'&&same(device.versions,initial.versions)&&
+    same(device.hashes,initial.hashes)&&device.channel===initial.channel,'耳机信息已变化，请重新查询。')
+  updateReady(device)
+  const stored=[await checksum(link,0,true,false),await checksum(link,1,true,false)]
+  const reuse=stored.every(h=>h===POPUP_PACKAGE)
+  const empty=await sha256(new Uint8Array(LENGTH).fill(255))
+  check(reuse||stored.every(h=>h===empty),'双耳暂存区内有未完成或不同的内容，请先核实。')
+  const image=await fetchRelease('popup',options)
+  // The target and issued bytes stay fixed even if the directory changes.
+  const mode=!reuse&&device.hashes.every(h=>targetForHash(h)!==null)?'active':'background'
+  const plan=Object.freeze({image,mode,reuse,device})
+  onlinePlans.set(image,{link,plan,versions:[...device.versions],hashes:[...device.hashes],channel:device.channel})
+  return plan
+}
+export function stageUpdate(link,plan,onProgress,beforeBegin,sleep=wait) {
+  const issued=onlinePlans.get(plan?.image)
+  check(issued?.plan===plan&&issued?.link===link,'请先为当前连接下载更新。')
+  return stage(link,'popup',plan.image,plan.device,onProgress,sleep,plan.reuse,plan.mode,beforeBegin)
+}
+export function verifyUpdate(device) {
+  check(device.hashes.length===2&&device.hashes.every(h=>h===POPUP_MCU)&&
+    device.state.length===2&&device.state.every(s=>s===0x101),'两耳尚未同时确认安装完成，请重新连接复核。')
 }
 export function supportsPackage(device,profile) {
   return profile?.model===MODEL && profile.peer?.length===2 && profile.peer[0]===5 &&
@@ -254,27 +297,39 @@ async function verifyBoth(link,expected) {
 // Each pass programs the current agent. After the first pass, the other
 // earpiece must become agent while the same RFCOMM connection stays open.
 export async function stage(link, target, image, initial, onProgress, sleep=wait, alreadyPresent=false, mode='background', beforeBegin) {
+  const online=onlinePlans.get(image)
+  if(online){
+    onlinePlans.delete(image)
+    check(online.link===link && online.plan.device===initial && target==='popup' &&
+      online.plan.mode===mode && online.plan.reuse===alreadyPresent && typeof beforeBegin==='function',
+      '升级连接或目标已变化。')
+  }
   check(mode==='active'||mode==='background','不支持的写入模式。')
   const foreground=mode==='active'
-  if (foreground) check(!alreadyPresent && allowsActive(image,initial,target),
+  if (foreground) check(!alreadyPresent && (online || allowsActive(image,initial,target)),
     'Active 仅支持已核验的主控版本和空白暂存区。')
   const bytes = new Uint8Array(image)
   const expected = releaseFor(target).packet
   check(bytes.length===LENGTH && await sha256(bytes)===expected,'暂存前固件包校验失败。')
-  check(isIssuedRelease(image,initial,target,alreadyPresent),'缺少本次备份与成品包的匹配记录。')
+  check(online || isIssuedRelease(image,initial,target,alreadyPresent),'缺少本次备份与成品包的匹配记录。')
   if (alreadyPresent) {
     check(initial.state.every(x=>x===0xffff),'不能复用未验证的暂存。')
     // Until 1c08 opens FOTA, query the staged address using the normal pipe.
     await requireStored(link,expected,false)
   }
   const {pages,sectors}=plan(bytes)
-  const current = await inspect(link,{readOnly:true})
-  backupEligible(current)
-  check(isIssuedRelease(image,initial,target,alreadyPresent) && current.version===initial.version,
-    '暂存前实际固件已变化。')
+  const current = online ? (await inspectUpdate(link)).device : await inspect(link,{readOnly:true})
+  if(online){
+    updateReady(current)
+    check(same(online.versions,current.versions)&&same(online.hashes,current.hashes)&&online.channel===current.channel,
+      '下载后设备发生了变化，请重新查询。')
+  }else{
+    backupEligible(current)
+    check(isIssuedRelease(image,initial,target,alreadyPresent) && current.version===initial.version,
+      '暂存前实际固件已变化。')
+  }
   check(current.hash===initial.hash && current.channel===initial.channel && same(current.state,initial.state),
     '备份后连接耳或固件状态已变化，请重新检查。')
-  const startState=current.state[0]
   const askSession = (id,args,ack=false) => ask(link,id,args,{ack,session:true})
   const step = async (id,args,result,ack=false) => {
     insist(same(await askSession(id,args,ack),result),'升级阶段确认异常，已停止。','stage-echo',-1,-1,id)
@@ -329,7 +384,7 @@ export async function stage(link, target, image, initial, onProgress, sleep=wait
     await sleep(220)
     await step(0x1c06,[0x11,3],[0x11,3],true)
     await sleep(220)
-    insist(same(await states(link,true),[READY,pass?READY:startState]),'双耳暂存阶段不符，禁止提交。','stage-state',pass)
+    insist(same(await states(link,true),[READY,pass?READY:current.state[1]]),'双耳暂存阶段不符，禁止提交。','stage-state',pass)
     if(pass===0) {
       onProgress(pages.length,total,'正在切换连接耳')
       await sleep(1200)
@@ -338,9 +393,10 @@ export async function stage(link, target, image, initial, onProgress, sleep=wait
       await sleep(500)
       const channel=switched()
       insist(channel===1-current.channel,'未收到正确的双耳角色切换通知。','switch-channel')
-      const next=await info(link,true)
-      charged(next.levels)
-      insist(next.version===current.version && next.channel===channel && same(next.state,[startState,READY]),'连接耳切换后状态不符。','switch-state')
+      const next=await info(link,true,!!online)
+      charged(next.levels,!!online)
+      const expected=online?same(next.versions,[...current.versions].reverse()):next.version===current.version
+      insist(expected && next.channel===channel && same(next.state,[current.state[1],READY]),'连接耳切换后状态不符。','switch-state')
     }
   }
   onProgress(total,total,'正在核对双耳暂存包')
@@ -365,7 +421,7 @@ export async function stage(link, target, image, initial, onProgress, sleep=wait
       stop()
       await inFlight
       await verifyBoth(link,expected)
-      charged(await battery(link,true))
+      charged(await battery(link,true),!!online)
       check(!link.closed,'连接已失效。')
       beforeSend()
       await step(0x1c11,[],[],true)

@@ -150,6 +150,20 @@ async function readModel(link, peer) {
   return result
 }
 
+// The update page needs only the product and transport family. SDK builds,
+// configuration samples and full partition tables belong to the archive tool.
+export async function updateProduct(link) {
+  const peer=await routeFor(link)
+  for(const route of [null,peer]){
+    const board=(await read(link,0x1e08,route)).subarray(6)
+    const tag=(await read(link,0x0a00,route)).subarray(6)
+    if(board.length<17||board[0]!==0||ascii(board.subarray(1,17))!=='ab157x_evk'||
+       tag.length!==7||u16(tag,0)!==5||String.fromCharCode(...tag.subarray(2))!==MODEL)
+      throw fault(new Error('这款耳机暂时没有可用的弹窗固件。'),'model',route?1:0)
+  }
+  return {model:MODEL,platform:'AB157x',peer}
+}
+
 export async function identifyModel(link, expected) {
   const local=await readModel(link)
   const peer=await routeFor(link)

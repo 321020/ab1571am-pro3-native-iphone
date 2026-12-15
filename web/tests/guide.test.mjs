@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {attachGuide} from '../dist/guide.mjs'
 
-const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8')
+const html=readFileSync(new URL('../dist/maintenance.html',import.meta.url),'utf8')
 test('one upgrade path shows a short estimate before connection and no mode controls',()=>{
   const initial=html.slice(0,html.indexOf('id="connect"'))
   const summary=initial.match(/<summary>([\s\S]*?)<\/summary>/)[1]

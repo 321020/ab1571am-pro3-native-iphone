@@ -11,7 +11,7 @@ const profile={model:'A3065',peer:new Uint8Array([5,6]),knownBuild:true,sdk:'tes
 const current={hash:POPUP_MCU,channel:1,levels:[80,81],version:'V310.1.865.11',state:[257,257]}
 test('web choices, default and all download pins match the iOS contract',()=>{
  const contract=JSON.parse(readFileSync(new URL('./firmware.contract.json',import.meta.url),'utf8'))
- const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8')
+ const html=readFileSync(new URL('../dist/maintenance.html',import.meta.url),'utf8')
  const inputs=[...html.matchAll(/<input [^>]*name="target"[^>]*value="([^"]+)"[^>]*>/g)]
  assert.deepEqual(inputs.filter(([tag])=>/\bchecked\b/.test(tag)).map(([,key])=>key),[contract[0].target])
  assert.deepEqual(inputs.map(([,target])=>({

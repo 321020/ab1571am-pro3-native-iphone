@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var expanded = false
     @State private var reportOpen = false
     @State private var feedback: SupportCase?
+    @State private var approveUpdate = false
     private var waiting: Bool { model.pending != nil || model.journalError }
     private var dark: Bool { colors == .dark }
     private var surface: Color {
@@ -41,6 +42,12 @@ struct ContentView: View {
                             } else {
                                 hero
                                 notices
+                                if !model.maintenance {
+                                    if let info = model.info, info.versions.count == 2, !model.locked {
+                                        otaPair(info)
+                                    }
+                                    if !waiting { workflow.id("work") }
+                                }
                                 if !model.working && !model.locked {
                                     VStack(alignment: .leading, spacing: 6) {
                                         Toggle(
@@ -61,11 +68,11 @@ struct ContentView: View {
                                         }
                                     }.padding(.horizontal, 4)
                                 }
-                                if let report = model.report { overview(report) }
+                                if model.maintenance, let report = model.report { overview(report) }
                                 if let summary = model.diagnostic, !model.working && !model.locked {
                                     diagnosis(summary)
                                 }
-                                if !waiting && !model.locked {
+                                if model.maintenance && !waiting && !model.locked {
                                     if model.phase == .connected && !model.saved {
                                         Button {
                                             model.diagnose()
@@ -76,9 +83,14 @@ struct ContentView: View {
                                     }
                                     if [.idle, .connected, .prepared].contains(model.phase) { picker }
                                 }
-                                workflow.id("work")
-                                if let r = model.report, !model.working && !model.locked { reportPanel(r) }
+                                if model.maintenance { workflow.id("work") }
+                                if model.maintenance, let r = model.report, !model.working && !model.locked { reportPanel(r) }
                                 if model.phase == .idle && !waiting {
+                                    Button(model.maintenance ? "返回固件更新" : "备份与维护") {
+                                        model.toggleMaintenance()
+                                    }.secondaryAction()
+                                }
+                                if model.maintenance && model.phase == .idle && !waiting {
                                     Button {
                                         checkOnly = true
                                         importer = true
@@ -98,7 +110,7 @@ struct ContentView: View {
                                     .font(.subheadline.weight(.semibold)).frame(
                                         maxWidth: .infinity, minHeight: 42)
                                 }
-                                Label("双耳备份仅保存在你选择的位置", systemImage: "lock.shield")
+                                Label(model.maintenance ? "双耳备份仅保存在你选择的位置" : "仅在确认升级后写入双耳", systemImage: "lock.shield")
                                     .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                             }
                         }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 26).id("top")
@@ -118,6 +130,15 @@ struct ContentView: View {
         }
         .tint(dark ? Color(red: 0.73, green: 0.75, blue: 1) : Color.brand)
         .sheet(isPresented: $guide) { GuideView() }
+        .alert("升级并重启双耳？", isPresented: $approveUpdate) {
+            Button("取消", role: .cancel) { model.flow.record(.confirm, .cancel) }
+            Button("确认升级") {
+                model.flow.record(.confirm, .ok, percent: 100)
+                model.write(.popup)
+            }
+        } message: {
+            Text("将安装 iPhone 弹窗版 R1。写入双耳并校验后会自动提交安装，不自动备份。部分批次尚未实机验证，请保持连接和亮屏。")
+        }
         .sheet(item: $feedback) { failure in
             FeedbackView(failure: failure, flow: model.flow, acknowledged: model.submitted)
         }
@@ -142,6 +163,7 @@ struct ContentView: View {
         }
         .onChange(of: model.phase) { next in
             if next != .staged && next != .prepared { approval = nil }
+            if next != .prepared { approveUpdate = false }
         }
         .onChange(of: scene) { value in model.scene(value) }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.zip]) { result in
@@ -187,7 +209,7 @@ struct ContentView: View {
         }
         if let item = model.completed {
             VStack(alignment: .leading, spacing: 9) {
-                Label("双耳复核通过", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
+                Label(model.verifiedPair ? "双耳复核通过" : "已核对当前双耳，无法确认原设备身份", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
                 Text(item.title + "已在两耳运行。")
                 if item != .original {
                     Text("请戴好双耳，在 iPhone 蓝牙设置里测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。")
@@ -221,7 +243,10 @@ struct ContentView: View {
                 }
             }
             Text(model.status).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-            if model.phase == .idle && !waiting {
+            if model.phase == .idle && !waiting && !model.maintenance {
+                Text("iPhone 弹窗版 · 高于 20% 电量并取出双耳后升级。部分批次尚未实机验证，升级失败可能导致耳机无法使用。")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if model.phase == .idle && !waiting {
                 DisclosureGroup("快速刷写参考 10–15 分钟", isExpanded: $expanded) {
                     Text("参考网页实测。iPhone 使用独立的蓝牙通道，实际时间以传输进度为准。两耳均需至少 60% 电量。")
                         .font(.footnote).padding(.top, 5)
@@ -379,6 +404,48 @@ struct ContentView: View {
         }
     }
 
+    private func otaPair(_ info: Inspection) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("当前耳机").font(.headline)
+            ForEach(0..<2, id: \.self) { i in
+                HStack {
+                    Text(i == 0 ? "主耳" : "副耳")
+                    Spacer()
+                    Text(info.versions[i]).monospacedDigit()
+                    Spacer()
+                    Text("\(info.levels[i])%").monospacedDigit().foregroundStyle(.teal)
+                }.font(.subheadline)
+            }
+        }.panel()
+    }
+
+    @ViewBuilder private var updateAction: some View {
+        if model.phase == .connected {
+            if let offer = model.offer {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(offer.current ? "已是最新版本" : "发现新版本").font(.headline)
+                    Text(offer.label)
+                    if !offer.current {
+                        Text(offer.notes).font(.subheadline).foregroundStyle(.secondary)
+                        Button(model.resumableBytes > 0 ? "继续下载" : "下载") { model.download() }.primaryAction()
+                        Button("取消") { model.cancelUpdate() }.secondaryAction()
+                    }
+                }.panel()
+            } else {
+                Button(model.queried ? "重新查询" : "查询更新") { model.queryUpdate() }.primaryAction()
+            }
+        } else if model.phase == .prepared {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("下载完成 · iPhone 弹窗版 R1").font(.headline)
+                Text("请暂停播放和通话，取出双耳并保持在附近。").font(.subheadline)
+                Button("开始升级") {
+                    model.flow.record(.confirm)
+                    approveUpdate = true
+                }.primaryAction()
+                Button("取消") { model.cancelUpdate() }.secondaryAction()
+            }.panel()
+        }
+    }
     @ViewBuilder private var workflow: some View {
         if [.backup, .download, .writing, .commit].contains(model.phase) {
             VStack(alignment: .leading, spacing: 14) {
@@ -413,6 +480,8 @@ struct ContentView: View {
                 }
                 if model.phase == .backup { Button("停止备份") { model.cancel() }.secondaryAction() }
             }.panel()
+        } else if !model.maintenance {
+            updateAction
         } else if model.phase == .export {
             VStack(alignment: .leading, spacing: 12) {
                 Text("双耳备份已校验").font(.headline)

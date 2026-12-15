@@ -5,9 +5,13 @@ import Foundation
 public struct PendingInstallation: Codable, Equatable, Sendable {
     public let target: Firmware
     let pair: String
-    init(target: Firmware, bindings: [String]) {
+    private let online: Bool?
+    public var isUpdate: Bool { online == true }
+    public var identified: Bool { pair != "-" }
+    init(target: Firmware, bindings: [String], update: Bool = false) {
         self.target = target
-        pair = digest(Data(bindings.sorted().joined().utf8))
+        self.online = update ? true : nil
+        pair = update && bindings.isEmpty ? "-" : digest(Data(bindings.sorted().joined().utf8))
     }
 }
 
@@ -61,12 +65,12 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         try require(keys.count == 2 && observed == keys.sorted(), "备份与实际连接的两耳不一致，请检查设备。")
     }
 
-    @discardableResult public func inspect(progress: OperationProgress = { _, _ in }) async throws -> Inspection
+    @discardableResult public func inspect(online: Bool = false, progress: OperationProgress = { _, _ in }) async throws -> Inspection
     {
         try begin([.connected])
         defer { running = false }
         do {
-            let info = try await wire.inspect(progress)
+            let info = try await wire.inspect(progress, online: online)
             try checkLive()
             inspection = info
             step = .inspected
@@ -149,6 +153,31 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         step = .exported
     }
 
+    public func prepareUpdate(_ file: Data, offer: UpdateOffer) async throws {
+        try begin([.inspected])
+        defer { running = false }
+        guard let initial = inspection, initial.online,
+              offer.lookupVersion == UpdateOffer.lookup(initial.versions), !offer.current
+        else { throw WorkflowError("请重新查询双耳更新。") }
+        let current = try await wire.inspect(online: true)
+        try require(current.sameAs(initial), "下载后耳机信息发生变化，请重新查询。")
+        try current.updateReady()
+        let first = try await wire.region(0, Flash.storage)
+        let second = try await wire.region(1, Flash.storage)
+        let stored = first == Firmware.popup.packageHash && second == first
+        let blank = digest(Data(repeating: 255, count: Flash.storage.count))
+        try require(stored || (first == blank && second == blank), "暂存区有未完成或不同的内容，请先核实。")
+        // This read is only for identifying the pair after a reboot.
+        let ids = (try? await wire.binding(current.peer)) ?? []
+        try checkLive()
+        let plan = try Installation(update: file, source: current, stored: stored, bindings: ids)
+        try await wire.verifySplitReads(current)
+        try checkLive()
+        inspection = current
+        installation = plan
+        step = .prepared
+    }
+
     public func prepare(_ target: Firmware, package: Data, restoring reference: BackupReference? = nil)
         async throws
     {
@@ -172,7 +201,7 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
     public func deselect() {
         if !running && step == .prepared {
             installation = nil
-            step = .exported
+            step = inspection?.online == true ? .inspected : .exported
         }
     }
 
@@ -182,16 +211,21 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
     ) async throws {
         try begin([.prepared])
         defer { running = false }
-        guard let plan = installation, let before = inspection, let snapshot, plan.target == target,
+        guard let plan = installation, let before = inspection, plan.target == target,
             foreground()
         else { throw WorkflowError("目标或前台状态已变化，尚未写入。") }
         do {
             progress("复查双耳及分段通信", 0)
-            let current = try await wire.inspect()
-            try current.eligible(for: target)
+            let current = try await wire.inspect(online: before.online)
             try require(current.sameAs(before), "连接耳、硬件或固件已变化。")
-            _ = try await wire.continuity(
-                current, expected: snapshot.continuity, beforeStage: true, snapshotKeys: snapshot.orderedBindings)
+            if before.online {
+                try current.updateReady()
+            } else {
+                guard let snapshot else { throw WorkflowError("缺少本次备份。") }
+                try current.eligible(for: target)
+                _ = try await wire.continuity(
+                    current, expected: snapshot.continuity, beforeStage: true, snapshotKeys: snapshot.orderedBindings)
+            }
             try checkLive()
             step = .writing
             try await wire.programPair(plan, source: current, foreground: foreground, progress: progress)
@@ -224,9 +258,10 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         do {
             try await wire.ready(plan)
             let levels = try await wire.charge(session: true)
-            try require(levels.allSatisfy { $0 >= 60 }, "双耳电量都需达到 60%，未发送安装指令。")
+            let online = inspection?.online == true
+            try require(levels.allSatisfy { $0 >= (online ? 21 : 60) }, "双耳电量不足，未发送安装指令。")
             try checkLive()
-            try beforeSend(PendingInstallation(target: target, bindings: plan.bindings))
+            try beforeSend(PendingInstallation(target: target, bindings: plan.bindings, update: online))
             try await wire.expect(0x1c11, [], [], ack: true)
         } catch {
             close()
@@ -238,12 +273,17 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
         try begin([.inspected])
         defer { running = false }
         guard let info = inspection else { throw WorkflowError("缺少检测结果。") }
-        let observed = try await wire.binding(info.peer)
+        try require(pending.isUpdate == info.online, "请通过原升级入口复核。")
+        if pending.identified {
+            let observed = try await wire.binding(info.peer)
+            try require(
+                PendingInstallation(target: pending.target, bindings: observed, update: pending.isUpdate) == pending,
+                "这不是上次提交安装的两耳。请连接原设备复核。")
+        }
+        let matches = info.online ? info.hashes.allSatisfy { $0 == pending.target.runningHash }
+            : info.hardwareMatches && info.hash == pending.target.runningHash
         try require(
-            PendingInstallation(target: pending.target, bindings: observed) == pending,
-            "这不是上次提交安装的两耳。请连接原设备复核。")
-        try require(
-            info.hardwareMatches && info.hash == pending.target.runningHash && info.states == [0x101, 0x101],
+            matches && info.states == [0x101, 0x101],
             "双耳未同时确认目标主控及安装完成状态。请勿重复提交。")
         try checkLive()
         step = .verified

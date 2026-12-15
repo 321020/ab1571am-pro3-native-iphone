@@ -159,6 +159,19 @@ public struct Inspection: Sendable, Equatable {
     let channel: UInt8
     let peer: [UInt8]
     var observed: [ProgramPair]
+    // OTA keeps both readings in connection order. Archive mode still
+    // expects one identical source for its two-image ZIP.
+    public internal(set) var versions: [String] = []
+    public internal(set) var hashes: [String] = []
+    var online: Bool { versions.count == 2 && hashes.count == 2 }
+    var onlineFast: Bool { online && hashes[0] == hashes[1] && Firmware.matching(hashes[0]) != nil }
+    func updateReady() throws {
+        try require(online && UpdateOffer.lookup(versions) != nil, "没有适用于当前耳机的更新。")
+        try require(levels.count == 2 && levels.allSatisfy { (21...100).contains($0) }, "双耳电量都需高于 20%。")
+        try require(states.count == 2 && states.allSatisfy { [0xffff, 0x101].contains($0) },
+                    "耳机有未结束的升级，请先复核。")
+        try require(!hashes.allSatisfy { $0 == Firmware.popup.runningHash }, "双耳已经是弹窗版。")
+    }
 
     public var current: Firmware? { Firmware.matching(hash) }
     public var known: Bool {
@@ -208,7 +221,7 @@ public struct Inspection: Sendable, Equatable {
     func sameAs(_ other: Inspection) -> Bool {
         sdk == other.sdk && build == other.build && version == other.version && states == other.states
             && hash == other.hash && channel == other.channel && peer == other.peer
-            && observed == other.observed
+            && observed == other.observed && versions == other.versions && hashes == other.hashes
     }
     public var report: Report {
         Report(

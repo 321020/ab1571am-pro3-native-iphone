@@ -31,6 +31,15 @@ struct Installation {
                 "所选 ZIP 与当前两耳或目标固件不一致。")
         }
         let stored = try snapshot.staged(target)
+        try self.init(file, target: target, source: source, stored: stored, bindings: snapshot.bindings)
+    }
+
+    init(update file: Data, source: Inspection, stored: Bool, bindings: [String]) throws {
+        try source.updateReady()
+        try self.init(file, target: .popup, source: source, stored: stored, bindings: bindings)
+    }
+
+    private init(_ file: Data, target: Firmware, source: Inspection, stored: Bool, bindings: [String]) throws {
         try require(!stored || source.states == [0xffff, 0xffff], "已有暂存记录，请先核实两耳状态。")
         try target.verify(file)
         let bytes = Array(file)
@@ -51,8 +60,8 @@ struct Installation {
         self.sectors = blocks
         self.target = target
         self.alreadyStaged = stored
-        self.fast = source.fast && !stored
-        self.bindings = snapshot.bindings
+        self.fast = (source.online ? source.onlineFast : source.fast) && !stored
+        self.bindings = bindings
     }
 
     private static func crc8(_ data: ArraySlice<UInt8>) -> UInt8 {
@@ -158,7 +167,7 @@ extension Wire {
         // No state or firmware changes are made until both checks succeed.
         for role: UInt8 in [0, 1] {
             let hash = try await region(role, Flash.mcu, proof: true)
-            try require(hash == source.hash, "分段通信复核失败，未开始写入。")
+            try require(hash == (source.online ? source.hashes[Int(role)] : source.hash), "分段通信复核失败，未开始写入。")
         }
     }
 
@@ -201,7 +210,7 @@ extension Wire {
             try await expect(0x1c06, [0x11, 3], [0x11, 3], ack: true)
             try await pause(220)
             let s = try await states(session: true)
-            try require(s == [0x311, pass == 0 ? source.states[0] : 0x311], "双耳暂存状态不匹配。")
+            try require(s == [0x311, pass == 0 ? source.states[1] : 0x311], "双耳暂存状态不匹配。")
             if pass == 0 {
                 progress("切换连接耳", 0.5)
                 try await pause(1200)
@@ -212,10 +221,11 @@ extension Wire {
                 switching = false
                 try require(receivedSwitch == 1 - source.channel, "没有收到正确的换耳通知。")
                 try await pause(500)
-                let next = try await liveState()
+                let next = try await liveState(online: source.online)
+                let matched = source.online ? next.versions == Array(source.versions.reversed()) : next.version == source.version
                 try require(
-                    next.channel == 1 - source.channel && next.levels.allSatisfy { $0 >= 60 }
-                        && next.version == source.version && next.states == [source.states[0], 0x311],
+                    next.channel == 1 - source.channel && next.levels.allSatisfy { $0 >= (source.online ? 21 : 60) }
+                        && matched && next.states == [source.states[1], 0x311],
                     "换耳后的电量、版本或状态不匹配，禁止继续。")
             }
         }

@@ -110,6 +110,9 @@ public struct DownloadProgress: Sendable, Encodable {
 
     private func attempt(_ update: (DownloadProgress) -> Void) async throws {
         var request = URLRequest(url: target.url, timeoutInterval: 180)
+        #if os(iOS)
+        request.allowsCellularAccess = false
+        #endif
         request.httpMethod = "GET"
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         if !prefix.isEmpty {

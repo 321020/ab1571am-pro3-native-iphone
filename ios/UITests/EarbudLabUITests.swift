@@ -29,6 +29,13 @@ final class EarbudLabUITests: XCTestCase {
         XCTAssertTrue(usage.exists)
         XCTAssertEqual(usage.value as? String, "1")
         XCTAssertTrue(app.buttons["flow-confirm"].exists)
+        XCTAssertFalse(app.buttons["原版固件"].exists)
+        XCTAssertFalse(app.buttons["从备份恢复主控"].exists)
+        XCTAssertFalse(app.buttons["开始升级"].exists)
+        let tools = app.buttons["备份与维护"]
+        reveal(tools, in: app)
+        tools.tap()
+        XCTAssertTrue(app.buttons["返回固件更新"].exists)
         XCTAssertTrue(app.buttons["从备份恢复主控"].exists)
         XCTAssertTrue(app.buttons["只读检查备份 ZIP"].exists)
         let popup = app.buttons["iPhone 原生控制弹窗版"]
@@ -94,6 +101,9 @@ final class EarbudLabUITests: XCTestCase {
 
     @MainActor func testFreeSampleReport() {
         let app = open()
+        let tools = app.buttons["备份与维护"]
+        reveal(tools, in: app)
+        tools.tap()
         func containing(_ text: String) -> XCUIElement {
             let p = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)
             return app.descendants(matching: .any).matching(p).firstMatch

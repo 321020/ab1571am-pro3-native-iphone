@@ -69,7 +69,7 @@ export function classify(err,step) {
  if(/无法区分两耳|识别记录|两份备份完全相同/.test(m))return 'D203'
  if(/备份数据与初始|备份期间|连接角色|角色意外|备份中连接耳/.test(m))return 'D202'
  if(/未发现另一耳|转发目标|另一耳拒绝|双耳连接信息/.test(m))return 'D103'
- if(/电量.*60/.test(m))return 'D113'
+ if(/电量.*(20|60)/.test(m))return 'D113'
  if(/无法确认双耳电量/.test(m))return 'D105'
  if(/启动程序|DSP/.test(m))return 'D112'
  if(/不同步|暂存区有|未完成或未知/.test(m))return 'D114'
@@ -143,7 +143,7 @@ export function newReport(source) {
   if(!d)return
   r.version=bounded(d.version,/^V\d{1,3}\.\d{1,3}\.\d{1,4}\.\d{1,4}$/)
   for(const [i,e] of [r.a,r.b].entries()){
-   e.level=d.levels[i];e.state=d.state[i];e.mcu=bounded(d.hash,hashRE)
+     e.level=d.levels[i];e.state=d.state[i];e.mcu=bounded(d.hashes?.[i]??d.hash,hashRE)
   }
  }
  function region(i,boot,dsp){

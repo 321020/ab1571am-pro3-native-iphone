@@ -1,0 +1,28 @@
+header>.wrap{display:flex;align-items:center;justify-content:space-between;min-height:72px}
+header a{color:#5146c6;font-size:.9rem;font-weight:550;text-decoration:none;padding:10px 0}
+.ota.wrap{max-width:850px;display:grid;gap:18px;margin:18px auto 44px}
+.ota .hero,.ota .panel,.ota .flow-choice{margin:0}
+.ota .hero{min-height:250px}
+.ota .panel{padding:24px 28px}
+.ota h2{font-size:1.12rem}
+.ota .bud{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;padding-top:14px;margin-top:14px;border-top:1px solid #e8eaf3;font-variant-numeric:tabular-nums}
+.ota .bud b{font-weight:550}
+.bud span:last-child{color:#14755b;font-weight:650}
+.ota .dim,.ota .tips p{font-size:.9rem;color:#59617e}
+.ota .tips p,.ota #detail{margin-top:8px;overflow-wrap:anywhere}
+#result progress{display:block;width:100%;margin:16px 0 4px}
+#result .actions:has(button:not([hidden])){margin-top:16px}
+#result .actions:has(button[hidden]+button[hidden]){display:none}
+#result[data-error=true] h2{color:#a24224}
+#confirm .actions{margin-top:18px}
+.ota .actions button{min-height:44px}
+@media(max-width:640px){
+  .ota.wrap{margin-top:2px;gap:12px}
+  .ota .panel{padding:18px}
+  .ota .bud{font-size:.9rem;gap:10px}
+  .ota .art{height:146px}
+  .ota .copy{padding-top:21px}
+  .ota .hero{min-height:0}
+  header>.wrap{min-height:62px}
+  header .brand{font-size:1rem}
+}

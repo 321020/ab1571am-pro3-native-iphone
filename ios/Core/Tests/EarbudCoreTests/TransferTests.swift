@@ -33,6 +33,7 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
     var committed = false
     var incompatible = false
     var interfaceVersion = Flash.version
+    var peerVersion: String?
     var configDigests = 0
     var dspReads = 0
 
@@ -161,7 +162,8 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
         case 0xcd4: try raw([0, UInt8(activeRole)])
         case 0xcd6: try done([p[0], UInt8(charge[Int(p[0]) ^ activeRole])])
         case 0x1c07:
-            let ver = Array((incompatible ? "V310.1.865.12" : interfaceVersion).utf8)
+            let side = activeRole ^ Int(p[0])
+            let ver = Array((incompatible ? "V310.1.865.12" : side == 1 ? peerVersion ?? interfaceVersion : interfaceVersion).utf8)
             try done([p[0], UInt8(ver.count)] + ver)
         case 0x1c12: try done(little(roleState[activeRole], 2) + little(roleState[activeRole ^ 1], 2))
         case 0x1c14:
@@ -264,6 +266,80 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
 }
 
 final class TransferTests: XCTestCase {
+    private func directory() throws -> Data {
+        let path = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+        return try Data(contentsOf: path.appendingPathComponent("web/dist/updates.json"))
+    }
+
+    @MainActor func testCatalogIgnoresReferenceProgramsAndVersionTail() async throws {
+        let dir = try directory()
+        for versions in [["V310.1.865.12", "V310.1.865.9"], ["V310.1.865.9", "V310.1.865.137"]] {
+            let link = Pair()
+            link.interfaceVersion = versions[0]
+            link.peerVersion = versions[1]
+            link.fault = "unequal"
+            link.charge = [21, 42]
+            let session = EarbudSession(link: link)
+            let info = try await session.inspect(online: true)
+            XCTAssertEqual(info.versions, versions)
+            XCTAssertNotEqual(info.hashes[0], info.hashes[1])
+            XCTAssertEqual(link.dspReads, 0)
+            XCTAssertNil(link.calls[0x403])
+            XCTAssertNil(session.archive)
+            XCTAssertNoThrow(try info.updateReady())
+            let offer = try XCTUnwrap(UpdateOffer.select(dir, versions: info.versions, hashes: info.hashes))
+            XCTAssertEqual(offer.lookupVersion, "V310.1.865.9")
+            XCTAssertFalse(offer.current)
+            XCTAssertTrue(link.modes.isEmpty)
+            XCTAssertFalse(link.committed)
+            let current = [String](repeating: Firmware.popup.runningHash, count: 2)
+            XCTAssertEqual(try UpdateOffer.select(dir, versions: versions, hashes: current)?.current, true)
+            XCTAssertNil(try UpdateOffer.select(dir, versions: [versions[0], "V310.1.866.9"], hashes: current))
+            let bad = String(decoding: dir, as: UTF8.self).replacingOccurrences(of: "popup", with: "rollback")
+            XCTAssertThrowsError(try UpdateOffer.select(Data(bad.utf8), versions: versions, hashes: current))
+        }
+    }
+
+    @MainActor func testCatalogTransferNoArchiveAndOneCommit() async throws {
+        for mode in ["mixed", "other", "low", "lost"] {
+            let (link, _) = try fixture(.popup, from: .original)
+            link.peerVersion = "V310.1.865.12"
+            link.charge = [mode == "low" ? 20 : 21, 47]
+            link.archiveImages?[1][Flash.boot.lowerBound] ^= 1
+            link.archiveImages?[0][Flash.dsp.upperBound-1] ^= 1
+            if mode == "other" { link.archiveImages?[0][Flash.mcu.lowerBound+32] ^= 1 }
+            let session = EarbudSession(testLink: link, pause: { _ in })
+            let source = try await session.inspect(online: true)
+            let offer = try XCTUnwrap(UpdateOffer.select(try directory(), versions: source.versions, hashes: source.hashes))
+            let file = try XCTUnwrap(link.targetBytes)
+            if mode == "low" {
+                do { try await session.prepareUpdate(file, offer: offer); XCTFail() } catch {}
+                XCTAssertTrue(link.modes.isEmpty)
+                continue
+            }
+            try await session.prepareUpdate(file, offer: offer)
+            XCTAssertNil(session.archive)
+            XCTAssertEqual(link.dspReads, 0)
+            XCTAssertNil(link.calls[0x403])
+            XCTAssertTrue(link.modes.isEmpty)
+            try await session.stage(confirmed: .popup, foreground: { true })
+            XCTAssertEqual(link.confirmed.map(\.count), [6608, 6608])
+            var receipt: PendingInstallation?
+            if mode == "lost" { link.fault = "commit-lost" }
+            do { try await session.install(confirmed: .popup) { receipt = $0 }; XCTAssertNotEqual(mode, "lost") }
+            catch { XCTAssertEqual(mode, "lost") }
+            do { try await session.install(confirmed: .popup) { _ in XCTFail() }; XCTFail() } catch {}
+            XCTAssertEqual(link.calls[0x1c11], 1)
+            let (after, _) = try fixture(.original, from: .popup)
+            after.roleState = [0x101, 0x101]
+            after.peerVersion = "V310.1.865.12"
+            let next = EarbudSession(link: after)
+            try await next.inspect(online: true)
+            try await next.verify(try XCTUnwrap(receipt))
+            XCTAssertEqual(next.step, .verified)
+        }
+    }
+
     func testGATTBoundariesAndFragmentedNotifications() throws {
         for n in [20, 23, 64, 128, 182, 244, 512, 800] {
             let data = Frame.make(0x402, Array(repeating: 170, count: 524), session: true)

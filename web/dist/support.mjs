@@ -39,7 +39,7 @@ export async function sendReport(report,ticket,input,include=false) {
   return receipt
 }
 
-export function userMessage(r,{pending=false,noPages=false}={}) {
+export function userMessage(r,{pending=false,noPages=false,online=false}={}) {
   if(pending||['sent','reboot'].includes(r.step)||r.issue==='D402')
     return ['安装结果待确认','请勿重复提交安装。等待耳机重启，重新连接后只做复核。']
   if(working.includes(r.step)||r.issue==='D401')
@@ -62,7 +62,7 @@ export function userMessage(r,{pending=false,noPages=false}={}) {
     D301:'旧版功能配置提示',D302:'未能确认耳机配置',D303:'无法读取这份备份',
     D304:'未能下载固件',D305:'当前版本不适用'
   }
-  const info=r.issue==='D113'?'两耳电量均达到 60% 后才能安装。':
+  const info=r.issue==='D113'?(online?'双耳电量都需高于 20%。':'两耳电量均达到 60% 后才能安装。'):
     r.issue==='D100'?'可使用电脑或安卓手机的 Chrome。':
     r.source==='zip'||r.step==='import'?'原始文件没有改动。':
     r.zip?'备份已生成，可保存在本机。':''

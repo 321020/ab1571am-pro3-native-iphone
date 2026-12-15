@@ -38,7 +38,9 @@ function diagnose(err,code) {
   } catch { /* Keep the original failure and backup controls usable. */ }
 }
 try {
-  receipt=parseReceipt(localStorage.getItem(key))
+  const marker=localStorage.getItem(key)
+  if(marker?.startsWith('ota1:'))location.replace('./')
+  receipt=parseReceipt(marker)
   if(receipt)pending=choice=receipt.target
 } catch { receiptError=true }
 const flow=mountFlow(log.r.platform,!!pending)

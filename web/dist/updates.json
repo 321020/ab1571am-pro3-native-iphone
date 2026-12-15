@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "releases": [
+    {
+      "model": "A3065",
+      "platform": "AB157x",
+      "family": "V310.1.865",
+      "target": "popup",
+      "package": "e7bee70a00637fa4e72e6e1a6b1107690da82bfdce79e1c3d5fc928bd9fafbd6",
+      "mcu": "aa3d241e359d71d2694c5f9d62cdc700294e7d36bf95e12addab00c5eccbcfc9",
+      "label": "iPhone 弹窗版 R1",
+      "notes": "增加近距离配对提示和连接卡片，支持在 iPhone 蓝牙设置中切换降噪与通透。"
+    }
+  ]
+}

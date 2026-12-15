@@ -19,6 +19,7 @@ struct LiveState {
     let levels: [Int]
     let version: String
     let states: [Int]
+    let versions: [String]
 }
 
 extension Wire {
@@ -51,14 +52,25 @@ extension Wire {
         return (name, try textField(build[65...]))
     }
 
-    func profile() async throws -> PairProfile {
-        let local = try await model(nil)
+    func profile(online: Bool = false) async throws -> PairProfile {
+        let local = online ? ("", "") : try await model(nil)
         let routes = try await read(0xd00)
         try require(routes.count % 2 == 0, "双耳路由异常。")
         let choices = stride(from: 0, to: routes.count, by: 2).filter { routes[$0] == 5 }
         support.routes = min(2, choices.count)
         guard choices.count == 1, let index = choices.first else { throw WorkflowError("请取出双耳，等待互联后重试。") }
         let route: [UInt8] = [5, routes[index + 1]]
+        if online {
+            for peer in [nil, Optional(route)] {
+                let board = try await read(0x1e08, peer)
+                try require(board.count >= 17 && board[0] == 0, "无法识别平台。")
+                let platform = try textField(board[1..<17])
+                let code = try await read(0x0a00, peer, key: 0xfb02)
+                try require(platform == "ab157x_evk" && code == [5, 0] + Array("A3065".utf8),
+                            "这款耳机暂时没有可用的弹窗固件。")
+            }
+            return PairProfile(sdk: "", build: "", peer: route)
+        }
         let other = try await model(route)
         try require(local == other, "两耳的构建信息不一致，请停止操作。")
         return PairProfile(sdk: local.0, build: local.1, peer: route)
@@ -83,7 +95,7 @@ extension Wire {
         return [r.le(0), r.le(2)]
     }
 
-    func liveState() async throws -> LiveState {
+    func liveState(online: Bool = false) async throws -> LiveState {
         let c = try await control(0xcd4, ack: true)
         try require(c.count == 1 && c[0] <= 1, "连接声道未知。")
         let levels = try await charge()
@@ -96,7 +108,7 @@ extension Wire {
             versions.append(String(decoding: v.dropFirst(2), as: UTF8.self))
         }
         try require(
-            versions[0] == versions[1] && !versions[0].trimmingCharacters(in: .whitespaces).isEmpty,
+            online || (versions[0] == versions[1] && !versions[0].trimmingCharacters(in: .whitespaces).isEmpty),
             "双耳固件版本不一致。")
         support.recordVersion(versions[0])
         let s = try await states()
@@ -107,7 +119,7 @@ extension Wire {
                 p[i] == 0 && p.le(i + 1, 4) == Flash.storage.lowerBound
                     && (0x241000...0x33f000).contains(p.le(i + 5, 4)), "升级分区大小或位置不符。")
         }
-        return LiveState(channel: c[0], levels: levels, version: versions[0], states: s)
+        return LiveState(channel: c[0], levels: levels, version: versions[0], states: s, versions: versions)
     }
 
     func region(_ role: UInt8, _ range: Range<Int>, session: Bool = false, proof: Bool = false) async throws
@@ -136,15 +148,20 @@ extension Wire {
         return first
     }
 
-    func inspect(_ progress: OperationProgress = { _, _ in }) async throws -> Inspection {
+    func inspect(_ progress: OperationProgress = { _, _ in }, online: Bool = false) async throws -> Inspection {
         progress("检查双耳型号与分区", 0.05)
-        let p = try await profile()
+        let p = try await profile(online: online)
         support.recordProfile(p)
         progress("读取两耳版本和电量", 0.24)
-        let state = try await liveState()
+        let state = try await liveState(online: online)
         progress("核对双耳主控", 0.42)
         let hash = try await region(0, Flash.mcu)
         let peerHash = try await region(1, Flash.mcu)
+        if online {
+            return Inspection(sdk: p.sdk, build: p.build, version: state.version, levels: state.levels,
+                states: state.states, hash: hash, channel: state.channel, peer: p.peer, observed: [],
+                versions: state.versions, hashes: [hash, peerHash])
+        }
         try require(hash == peerHash, "双耳主控校验值不一致，已停止。")
         var observed = [ProgramPair]()
         for role: UInt8 in [0, 1] {
