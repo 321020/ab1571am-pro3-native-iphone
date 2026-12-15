@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class EarbudLabUITests: XCTestCase {
     @MainActor private func open() -> XCUIApplication {
@@ -22,9 +23,46 @@ final class EarbudLabUITests: XCTestCase {
         }
         XCTAssertTrue(element.isHittable)
     }
+    // WKWebView may expose its accessibility tree before WebKit has composited the page.
+    // Sample the content area without the phone's status bar and home indicator.
+    @MainActor private func captureRenderedStudio(_ app: XCUIApplication, _ title: String) {
+        let deadline = Date().addingTimeInterval(30)
+        var consecutive = 0
+        repeat {
+            let shot = app.screenshot()
+            guard let frame = shot.image.cgImage,
+                  let bitmap = CGContext(data: nil, width: 100, height: 200, bitsPerComponent: 8,
+                                         bytesPerRow: 100, space: CGColorSpaceCreateDeviceGray(),
+                                         bitmapInfo: CGImageAlphaInfo.none.rawValue),
+                  let data = bitmap.data else {
+                XCTFail("Could not sample Studio pixels")
+                return
+            }
+            bitmap.interpolationQuality = .high
+            bitmap.draw(frame, in: CGRect(x: 0, y: 0, width: 100, height: 200))
+            let pixels = UnsafeBufferPointer(start: data.assumingMemoryBound(to: UInt8.self), count: 20000)
+            let bright = pixels[1800..<18200].filter { $0 > 95 }.count
+            print("Studio visible samples", title, bright)
+            consecutive = bright > 120 ? consecutive + 1 : 0
+            if consecutive == 3 {
+                let attachment = XCTAttachment(screenshot: shot)
+                attachment.name = title
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                return
+            }
+            Thread.sleep(forTimeInterval: 0.65)
+        } while Date() < deadline
+        capture(app, "Unrendered " + title)
+        XCTFail("No stable visible Studio content")
+    }
     @MainActor func testStudioHomeAndOfflineFirmware() {
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launch()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
+        captureRenderedStudio(app, "08 Studio normal launch")
+        app.terminate()
         app.launchArguments = ["--smoke-demo"]
         app.launch()
         let web = app.webViews.firstMatch
@@ -33,7 +71,7 @@ final class EarbudLabUITests: XCTestCase {
             NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "865.10.PATCH", "865.10.PATCH")
         ).firstMatch
         XCTAssertTrue(catalog.waitForExistence(timeout: 45))
-        capture(app, "08 Studio firmware")
+        captureRenderedStudio(app, "09 Studio firmware")
     }
 
     @MainActor func testVersionChoiceAndGuideWithoutBluetooth() {
