@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {frame,identifyModel,fastBackup,canFastBackup,pairSamples,matchPair} from '../dist/reader.mjs'
+import {frame,identifyModel,backup,fastBackup,canFastBackup,pairSamples,matchPair} from '../dist/reader.mjs'
+import {newReport} from '../dist/diagnostic.mjs'
+import {testedSource} from '../dist/fota.mjs'
 import {ORIGINAL,PATCHED,sha256,verifySnapshot,stagingEmpty,checkStagedSnapshot} from '../dist/firmware.mjs'
 import {makeArchive,readArchive} from '../dist/archive.mjs'
 
@@ -160,7 +162,7 @@ test('wrong digest role, length, status, offset, hash, stale page or unequal DSP
 })
 
 
-import {area} from './fixture-config.mjs'
+import {area,blankImage} from './fixture-config.mjs'
 test('same 256-byte page gets a stronger ordered check, never a blanket exemption',{skip},async()=>{
   const data=fixtures()
   const ids=(role,which)=>new Uint8Array(16).fill(11+role*22+which-62)
@@ -186,4 +188,78 @@ test('same 256-byte page gets a stronger ordered check, never a blanket exemptio
   const reopened=await readArchive(await makeArchive(...result.images,result.proofs))
   assert.equal(reopened.target,'rollback')
   assert.deepEqual(reopened.images,result.images)
+})
+
+// The mock supplies preflight results. Full backup must still read every page.
+const v12={...device,version:'V310.1.865.12',state:[65535,65535],levels:[100,100]}
+const records=(role,which)=>new Uint8Array(16).fill(11+role*22+which-62)
+function blankSamples() {
+  return [11,33].map(id=>{
+    const b=blankImage()
+    b.set(area(id),0x7f0000)
+    return new Uint8Array(b.buffer,b.byteOffset,b.length)
+  })
+}
+async function modelFor(link) {
+  return {...await identifyModel(link),hardware}
+}
+
+test('full .12 backup with blank samples retains ordered proof through stage and reboot checks',async()=>{
+  const data=blankSamples(),digestRoles=[]
+  const link=simulate(data,({id,role})=>{if(id===0x431)digestRoles.push(role)},records)
+  const p=await modelFor(link),log=newReport('web')
+  assert.equal(canFastBackup(p,v12),false)
+  assert.equal(testedSource(v12,p),false)
+  let checks=0,finished=0
+  const images=await backup(link,p.peer,(n,total,label)=>{
+    if(label){assert.equal(n,0);checks++}
+    if(n===total)finished++
+  },p,v12,log.areas)
+  assert.ok(checks>0)
+  assert.equal(finished,1)
+  assert.equal(log.r.sample,'ff')
+  assert.equal(log.r.binding,'distinct')
+  assert.deepEqual(link.reads.map(x=>x.size),[32768,32768])
+  assert.deepEqual(digestRoles,[0,1,0,1])
+  assert.deepEqual(images,data)
+  const samples=pairSamples(images)
+  await matchPair(link,p.peer,samples,false,p)
+  await assert.rejects(matchPair(link,p.peer,samples.slice(),false,p),/无法区分/)
+  const reversed=simulate(data.slice().reverse(),undefined,(role,k)=>records(1-role,k))
+  await assert.rejects(matchPair(reversed,p.peer,samples,false,p),/识别记录/)
+  await matchPair(reversed,p.peer,samples,true,p)
+})
+
+test('full backup never accepts equal pages without pinned preflight and fresh live proof',async()=>{
+  const data=blankSamples()
+  const link=simulate(data),p=await modelFor(link)
+  for(const d of [undefined,{...v12,version:'V310.1.865.13'},{...v12,hash:'1'.repeat(64)},
+    {...v12,levels:[59,60]},{...v12,state:[65535,257]}]){
+    await assert.rejects(backup(link,p.peer,undefined,p,d),/无法区分/)
+  }
+  for(const hw of [undefined,{boot:false,dsp:true},{boot:true,dsp:false}]){
+    await assert.rejects(backup(link,p.peer,undefined,{...p,hardware:hw},v12),/无法区分/)
+  }
+  assert.deepEqual(link.reads.map(x=>x.size),[4,4])
+  for(const keys of [(_,k)=>records(0,k),(role,k)=>records(1-role,k),()=>new Uint8Array(16)]){
+    await assert.rejects(backup(simulate(data,undefined,keys),p.peer,undefined,p,v12),/识别记录/)
+  }
+  const log=newReport('web')
+  const copies=simulate([data[0],data[0]],undefined,records)
+  await assert.rejects(backup(copies,p.peer,undefined,p,v12,log.areas),/识别记录/)
+  assert.equal(log.r.binding,'same')
+  assert.equal(log.r.sample,'ff')
+})
+
+test('full backup stops on damaged config, a changed role or a late digest mismatch',async()=>{
+  const data=blankSamples(),p=await modelFor(simulate(data))
+  const bad=simulate(data,({id,f,role})=>{if(id===0x431 && role===1)f[22]^=1},records)
+  await assert.rejects(backup(bad,p.peer,undefined,p,v12),/校验值不一致/)
+  let reads=0,finished=0,digests=0
+  const count=(n,total)=>{if(n===total)finished++}
+  const switched=simulate(data,undefined,(role,k)=>records(++reads>4?1-role:role,k))
+  await assert.rejects(backup(switched,p.peer,count,p,v12),/识别记录/)
+  const late=simulate(data,({id,f})=>{if(id===0x431&&++digests===3)f[22]^=1},records)
+  await assert.rejects(backup(late,p.peer,count,p,v12),/校验值不一致/)
+  assert.equal(finished,0)
 })

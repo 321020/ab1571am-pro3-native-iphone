@@ -186,7 +186,7 @@ function compareAnchors(link,seen,expected,allowSwap=false) {
       seen[1]===expected[1]?'identity-local':'identity-pair')
 }
 
-// An NVDM block can move. On the pinned fast path only, use two independent
+// An NVDM block can move. For a verified program, use two independent
 // sources: an exact digest-checked read of each final region and the live
 // per-role key getters. Values and derived identifiers stay in memory.
 async function proveCollision(link,profile,samples,progress,observe) {
@@ -199,6 +199,15 @@ async function proveCollision(link,profile,samples,progress,observe) {
     compareAnchors(link,await liveBindings(link,profile.peer),proof)
     orderedAnchors.set(samples,proof)
   } finally {for (const area of areas) area.fill(0)}
+}
+
+// Bind the completed, ordered images to the original proof. pairSamples()
+// carries it over to the pre-stage and post-reboot checks in this session.
+async function bindCompletedImages(link, samples, images) {
+  const expected=orderedAnchors.get(samples)
+  if(!expected)return
+  compareAnchors(link,await backupBindings(images),expected)
+  orderedAnchors.set(images,expected)
 }
 
 async function continuity(link, peer, expected, profile, collision) {
@@ -253,7 +262,7 @@ async function readPages(link, target, image, sample, start, end, advance) {
   if (failure) throw failure
 }
 
-export async function backup(link, peer, onProgress = () => {}, profile) {
+export async function backup(link, peer, onProgress = () => {}, profile, device, observe) {
   if (!(peer instanceof Uint8Array) || peer.length !== 2 || peer[0] !== 5) {
     throw new Error('请先识别双耳。')
   }
@@ -261,17 +270,25 @@ export async function backup(link, peer, onProgress = () => {}, profile) {
   const total = SIZE * 2
   let done = 0
   onProgress(0, total)
-  const samples = await continuity(link, route, undefined, profile)
+  const checkPair = canCheckPair(profile,device) ? pair =>
+    proveCollision(link,profile,pair,(role,fraction)=>{
+      const percent=Math.floor(100*(role+fraction)/2)
+      onProgress(0,total,'核对双耳识别记录 '+percent+'%')
+    },observe) : undefined
+  const samples = await continuity(link, route, undefined, profile, checkPair)
   const images = []
+  if(orderedAnchors.has(samples))onProgress(0,total)
   for (const target of [null, route]) {
     const image = new Uint8Array(SIZE)
     await readPages(link, target, image, samples[images.length], 0, SIZE, () => {
       done += PAGE
       if (done < total && done % 16384 === 0) onProgress(done, total)
     })
+    if(orderedAnchors.has(samples))await verifyConfigRegion(link,images.length,image.subarray(CONFIG_START))
     await continuity(link, route, samples, profile)
     images.push(image)
   }
+  await bindCompletedImages(link,samples,images)
   onProgress(done, total)
   return images
 }
@@ -299,19 +316,25 @@ async function deviceDigest(link, role, start, end) {
   const r = await link.request(frame(0x0431,scope), b =>
     isReply(b,0x5d,0x0431) || (isReply(b,0x5b,0x0431) && (b.length!==7 || b[6]!==0)), 35000)
   if (!isReply(r,0x5d,0x0431) || r.length!==49 || r[6]!==0 || !same(r.subarray(7,17),scope)) {
-    throw fault(new Error('耳机未按指定范围返回校验值，快速备份已停止。'),'digest-scope',role,start)
+    throw fault(new Error('耳机未按指定范围返回校验值，已停止。'),'digest-scope',role,start)
   }
   const hash = Array.from(r.subarray(17), n=>n.toString(16).padStart(2,'0')).join('')
-  if (/^([0f])\1{63}$/.test(hash)) throw fault(new Error('耳机校验值无效，快速备份已停止。'),'digest-empty',role,start)
+  if (/^([0f])\1{63}$/.test(hash)) throw fault(new Error('耳机校验值无效，已停止。'),'digest-empty',role,start)
   return hash
 }
 
-export function canFastBackup(profile, device) {
+// The .12 interface can report the same pinned programs as .11. Its only
+// additional capability here is a read-only proof when the samples collide.
+function canCheckPair(profile, device) {
   return profile?.model===MODEL && profile.knownBuild===true && profile.hardware?.boot===true &&
-    profile.hardware.dsp===true && device?.version==='V310.1.865.11' &&
+    profile.hardware.dsp===true && ['V310.1.865.11','V310.1.865.12'].includes(device?.version) &&
     targetForHash(device.hash)!==null && device.levels?.length===2 &&
     device.levels.every(n=>Number.isInteger(n) && n>=60 && n<=100) &&
     device.state?.length===2 && device.state[0]===device.state[1] && [0xffff,0x0101].includes(device.state[0])
+}
+
+export function canFastBackup(profile, device) {
+  return device?.version==='V310.1.865.11' && canCheckPair(profile,device)
 }
 
 export async function fastBackup(link, profile, device, onProgress=()=>{},observe) {
@@ -374,11 +397,7 @@ export async function fastBackup(link, profile, device, onProgress=()=>{},observ
     proofs.push({read,shared,blank:SIZE-read-shared,regions:ranges.length})
     images.push(image)
   }
-  if(orderedAnchors.has(samples)){
-    const expected=orderedAnchors.get(samples)
-    compareAnchors(link,await backupBindings(images),expected)
-    orderedAnchors.set(images,expected)
-  }
+  await bindCompletedImages(link,samples,images)
   onProgress(total,total,'双耳分区校验通过')
   return {images,proofs}
 }
@@ -429,22 +448,30 @@ export async function checkBindings(link,peer,proofs) {
   if(!same(seen.sort(),[...proofs].sort())) throw fault(new Error('双耳识别记录与备份不匹配，已阻止恢复。'),'identity-restore')
 }
 
-// Read and hash exactly the same last
-// region as fastBackup. Reject unstable data, never use it to issue a package.
+// Include the sector preceding NVDM in the device's aligned digest scope.
+const CONFIG_START=0x7ef000
+async function verifyConfigRegion(link,role,area) {
+  if(await sha256(area)!==await deviceDigest(link,role,CONFIG_START,SIZE))
+    throw fault(new Error('配置区与设备校验值不一致，无法判断配置。'),'config-digest',role,CONFIG_START)
+}
+
 export async function readDiagnosticRegions(link,profile,progress) {
   const ranges=[]
-  for(const role of [0,1]) {
-    const start=0x7ef000, area=new Uint8Array(SIZE-start)
-    for(let i=0;i<area.length;i+=PAGE) {
-      area.set(await page(link,role?profile.peer:null,BASE+start+i),i)
-      if(i%(PAGE*8)===0) progress(role, i/area.length)
+  const area=new Uint8Array(SIZE-CONFIG_START)
+  try {
+    for(const role of [0,1]) {
+      for(let i=0;i<area.length;i+=PAGE) {
+        area.set(await page(link,role?profile.peer:null,BASE+CONFIG_START+i),i)
+        if(i%(PAGE*8)===0) progress(role, i/area.length)
+      }
+      await verifyConfigRegion(link,role,area)
+      ranges.push(area.slice(4096))
+      progress(role,1)
     }
-    if(await sha256(area)!==await deviceDigest(link,role,start,SIZE))
-      throw fault(new Error('配置区与设备校验值不一致，无法判断配置。'),'config-digest',role,start)
-    ranges.push(area.slice(4096))
-    area.fill(0)
-    progress(role,1)
-  }
-  await identifyModel(link,profile)
-  return ranges
+    await identifyModel(link,profile)
+    return ranges
+  } catch(error) {
+    for(const range of ranges)range.fill(0)
+    throw error
+  } finally {area.fill(0)}
 }

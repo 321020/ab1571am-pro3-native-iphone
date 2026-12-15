@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {area} from './fixture-config.mjs'
+import {area,blankImage} from './fixture-config.mjs'
 import {readArchive,makeArchive} from '../dist/archive.mjs'
 import {newReport,reportURL} from '../dist/diagnostic.mjs'
 import {sendReport,newTicket} from '../dist/support.mjs'
@@ -12,14 +12,7 @@ const marker='SYNTHETIC_PAIR_MARKER_NO_UPLOAD'
 const ranges=[[0x3000,0x13000],[0x14000,0x1ca000],[0x1ca000,0x408000]]
 const contact='testing@example.invalid'
 function fixture(role,diff) {
- const b=Buffer.alloc(0x800000,255)
- const layout=[[0x1000,4096,8],[0x2000,4096,1],[0x3000,0x10000,3],[0x1ca000,0x23e000,4],
-  [0x14000,0x1b6000,6],[0x4b1000,0x33f000,7],[0x7f0000,0x10000,15],[0x408000,0x20000,9],
-  [0x46f000,0x42000,10],[0x428000,0x47000,16],[0x13000,4096,68]]
- for (const [i,[start,length,type]] of layout.entries()){
-   b.writeUInt32LE(0x8000000+start,i*48+12);b.writeUInt32LE(length,i*48+20);b[i*48+48]=type
- }
- b.write('DUMMYEND',0x210)
+ const b=blankImage()
  // Sentinels on both sides of program boundaries and in non-program data.
  for(const offset of [0x3000-marker.length,0x13000,0x14000-marker.length,0x408000,0x4b1000,0x7ee000])b.write(marker,offset)
  for(const [i,[start,end]] of ranges.entries()){

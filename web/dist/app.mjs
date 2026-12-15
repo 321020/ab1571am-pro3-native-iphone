@@ -639,7 +639,13 @@ function prepare() {
     if(initial.channel!==device.channel || initial.hash!==device.hash || initial.version!==device.version) throw fault(new Error('连接耳或固件已变化，请重新连接。'),'role-state')
     const {images:backups,proofs}=quick
       ? await fastBackup(link,profile,initial,update,log.areas)
-      : {images:await backup(link,peer,(n,total)=>update(n,total,n>total/2?'正在备份另一耳':'正在备份连接耳'),profile)}
+      : {images:await backup(link,peer,(n,total,checking)=>{
+          if(checking) {
+            $('step').textContent=checking
+            return
+          }
+          update(n,total,n>total/2?'正在备份另一耳':'正在备份连接耳')
+        },profile,initial,log.areas)}
     update(1,1,'校验双耳分区与固件')
     flow.record('backup','ok',100)
     log.step('snapshot')
