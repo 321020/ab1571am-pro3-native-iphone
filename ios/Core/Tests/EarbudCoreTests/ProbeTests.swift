@@ -59,7 +59,7 @@ final class ProbeTests: XCTestCase {
     }
 
     func testOnlyKnownReadRequestsInOrderAndNoEarlyResult() throws {
-        for hash in [ProbeResult.originalHash, ProbeResult.patchedHash] {
+        for hash in [ProbeResult.originalHash, ProbeResult.patchedHash, ProbeResult.popupHash] {
             var probe = Probe()
             for (index, response) in responses(hash: hash).enumerated() {
                 XCTAssertNil(probe.result)

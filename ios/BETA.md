@@ -1,6 +1,6 @@
 # 耳机固件助手 · TestFlight 内测资料
 
-用于 0.2.0 的 App Store Connect 录入。这里是待填写的资料，未代表任何开发者账户创建 App 或提交审核。
+用于 0.2.0 的 App Store Connect 录入。以下资料供内测使用。
 
 ## 新建 App
 
@@ -22,7 +22,7 @@
 
 ## Beta 版 App 描述
 
-耳机固件助手帮助第三方 Pro 3 用户查看两耳电量、主控版本和安装状态，分别保存双耳完整备份，并按设备兼容性更新或恢复主控。只接受通过校验的固定成品包。检测和备份无需账号，写入和安装分别由你确认。
+耳机固件助手帮助第三方 Pro 3 用户查看两耳电量、主控版本和安装状态，分别保存双耳完整备份，并按设备兼容性更新或恢复主控。默认选择原生控制弹窗版，也可选择原生控制版和原版固件。只接受通过校验的固定成品包。检测和备份无需账号，写入和安装分别由你确认。
 
 本次是 iPhone 内测版。蓝牙音频连接成功后，设备仍可能不提供可用的诊断通道。App 不适用于原装 AirPods，与 Apple 及耳机制造商没有隶属关系。
 
@@ -36,8 +36,8 @@
 
 ## 供内部测试负责人核对
 
-- 版本名不等于安装结果。两个成品包可能有相同的版本号，复核还需要实际主控校验值和两耳完成状态。
-- 使用系统 HTTPS，使用 CryptoKit 计算 SHA-256 完整性摘要。没有自建加密通信协议。由账户持有人按实际软件、固件和分发地区完成 Apple 出口合规问答。
+- 版本名不等于安装结果。三份成品包共用相同的版本号，复核还需要实际主控校验值和两耳完成状态。
+- 使用系统 HTTPS，使用 CryptoKit 计算 SHA-256 完整性摘要。没有自建加密通信协议。本版延续系统加密方式。若引入新加密功能或依赖，发布前须重新评估 Info.plist 中的加密声明。
 - 分享文本、导出 ZIP、操作统计和故障反馈相互独立。ZIP 含敏感数据，反馈不上传整机镜像。程序固件只有用户另行勾选后才会发送。
 - 对照 [Apple 数据类型说明](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacycollecteddatatypes/nsprivacycollecteddatatype)及[隐私详情](https://developer.apple.com/app-store/app-privacy-details/)复核 App Store Connect 披露。清单包含电子邮箱、电话、其他联系方式、客户支持、其他数据（程序附件）、产品交互、诊断、性能与临时安装编号。因反馈可关联本次流程，按可关联用户声明。用途为 App 功能，统计所用类别还包括分析。无跨公司追踪或广告用途。
 - 请按 [Apple 的测试信息说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/provide-test-information/) 填写 Beta 描述和反馈邮箱，再按[内部测试员说明](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)分配构建。内部专用构建不用于外部测试或正式销售。

@@ -30,7 +30,7 @@ public struct SupportCase: Identifiable, Sendable {
             reason: failure.reason, role: evidence.role, offset: evidence.offset)
         report = DiagnosticReport(
             issue: failure.issue, step: stage.rawValue, mode: mode,
-            target: target.map { $0 == .native ? "upgrade" : "rollback" } ?? "none",
+            target: target?.webTarget ?? "none",
             percent: Int(min(1, max(0, fraction)) * 100), seconds: duration, zip: evidence.zip,
             model: evidence.model, version: evidence.version, build: evidence.build, sdk: evidence.sdk,
             sample: evidence.sample, binding: evidence.binding, command: evidence.last,

@@ -1,0 +1,20 @@
+[
+  {
+    "target": "popup",
+    "url": "https://www.helious.xyz/pro3/packages/pro3-apple-popup.fota.bin",
+    "file": "e7bee70a00637fa4e72e6e1a6b1107690da82bfdce79e1c3d5fc928bd9fafbd6",
+    "mcu": "aa3d241e359d71d2694c5f9d62cdc700294e7d36bf95e12addab00c5eccbcfc9"
+  },
+  {
+    "target": "upgrade",
+    "url": "https://www.helious.xyz/pro3/packages/pro3-apple-native.fota.bin",
+    "file": "5a9360a8abdda8231852985c5959d72b031e49bed0cdc84fa4b080e4b39796dc",
+    "mcu": "4e472427dbb9c277a4ea030b2bf383a53e2c030ebd10f5d624e0dbab48c7b9e7"
+  },
+  {
+    "target": "rollback",
+    "url": "https://www.helious.xyz/pro3/packages/pro3-original-rollback.fota.bin",
+    "file": "eb27b920ee9bd52a9b3fa9a3f8ac024e34d4e035d5228eb0d2f7e3020e23df46",
+    "mcu": "4618fb38ff33a8453ced99e3d797b6ebd5f841039748116d7cc2bf6c7a474fb4"
+  }
+]

@@ -3,9 +3,9 @@ name: iOS firmware assistant verification
 on:
   push:
     branches: [main, ios/readonly-probe]
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'web/dist/firmware.mjs', 'web/dist/index.html', 'web/tests/firmware.contract.json', 'web/tests/popup.test.mjs', '.github/workflows/ios.yml']
   pull_request:
-    paths: ['ios/**', '.github/workflows/ios.yml']
+    paths: ['ios/**', 'web/dist/firmware.mjs', 'web/dist/index.html', 'web/tests/firmware.contract.json', 'web/tests/popup.test.mjs', '.github/workflows/ios.yml']
   workflow_dispatch:
     inputs:
       compact_dark:
@@ -25,6 +25,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify shared web and iOS firmware catalog
+        run: node --test --test-name-pattern='iOS contract' web/tests/popup.test.mjs
       - name: Run core tests and build for iOS Simulator and iPhone
         shell: bash
         run: |

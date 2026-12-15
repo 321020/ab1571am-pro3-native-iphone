@@ -70,7 +70,11 @@ jobs:
 
   deliver:
     name: Sign, validate and optionally upload
-    if: github.ref == 'refs/heads/main' && (inputs.mode == 'validate' || inputs.mode == 'upload')
+    if: >-
+      github.repository == 'JoJoJoinme/ab1571am-pro3-native-iphone' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      (inputs.mode == 'validate' || inputs.mode == 'upload')
     needs: check
     runs-on: macos-26
     timeout-minutes: 45
@@ -93,7 +97,11 @@ jobs:
 
   status:
     name: Check an existing TestFlight build
-    if: github.ref == 'refs/heads/main' && inputs.mode == 'status'
+    if: >-
+      github.repository == 'JoJoJoinme/ab1571am-pro3-native-iphone' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+      inputs.mode == 'status'
     needs: check
     runs-on: macos-26
     timeout-minutes: 5

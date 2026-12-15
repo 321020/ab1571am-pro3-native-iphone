@@ -67,6 +67,10 @@ final class PreferenceTests: XCTestCase {
         XCTAssertNotNil(c.binding)
         let d = try read(66, [255, 2, 1])
         XCTAssertTrue(FeaturePreferences.advice([d.features, d.features]).contains("连接状态"))
+        XCTAssertTrue(FeaturePreferences.advice([a.features, b.features], for: .popup).contains("一副样机"))
+        XCTAssertTrue(FeaturePreferences.advice([a.features, d.features], for: .popup).contains("连接状态"))
+        XCTAssertTrue(FeaturePreferences.advice([incomplete.features, b.features], for: .popup).contains("未能确认"))
+        XCTAssertTrue(FeaturePreferences.advice([c.features, b.features], for: .popup).contains("未能确认"))
         image[0x7f0000 + 45] ^= 1
         XCTAssertThrowsError(try Settings(image))
     }

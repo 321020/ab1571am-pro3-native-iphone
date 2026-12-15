@@ -30,6 +30,39 @@ public struct BackupReference: Sendable {
     }
 }
 
+/// A read-only summary. No raw settings, pair identifiers or install capability escape.
+public struct PairDiagnostic: Sendable {
+    public let source: String
+    public let version: String
+    public let hardwareMatches: Bool
+    public let distinct: Bool
+    public let infoComplete: [Bool]
+    public let advice: String
+    public let popupAdvice: String
+
+    init(source: String, hash: String, hardwareMatches: Bool, bindings: [String], features: [FeaturePreferences]) {
+        self.source = source
+        version = Firmware.matching(hash)?.title ?? "其他主控版本"
+        self.hardwareMatches = hardwareMatches
+        distinct = bindings.count == 2 && bindings[0] != bindings[1]
+        infoComplete = features.map { $0.groupComplete }
+        advice = FeaturePreferences.advice(features)
+        popupAdvice = FeaturePreferences.advice(features, for: .popup)
+    }
+
+    public static func checkZIP(_ zip: Data) throws -> PairDiagnostic {
+        let decoded = try LocalArchive.decode(zip)
+        let hash = digest(decoded.images[0].subdata(in: Flash.mcu))
+        let pair = try Snapshot(decoded.images, hash: hash, coverage: decoded.coverage)
+        let hardware = pair.images.allSatisfy {
+            digest($0.subdata(in: Flash.boot)) == Flash.bootHash && digest($0.subdata(in: Flash.dsp)) == Flash.dspHash
+        }
+        return PairDiagnostic(
+            source: pair.coverage == nil ? "逐页备份 ZIP" : "快速备份 ZIP", hash: hash,
+            hardwareMatches: hardware, bindings: pair.bindings, features: pair.features)
+    }
+}
+
 struct Snapshot: Sendable {
     let images: [Data]
     let coverage: [Coverage]?

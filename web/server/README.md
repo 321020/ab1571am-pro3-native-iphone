@@ -25,6 +25,8 @@ go build -trimpath -o pro3-diag .
 
 ## 操作统计和 iOS 客户端
 
+网页与 iOS 在第 14 版排障格式中共用三个固件目标 `popup`、`upgrade` 和 `rollback`。iOS 报告仍需独立的媒体类型、完整的字段校验和明确的上传同意。仅凭所选目标不能判断是否已安装。
+
 - [流程入口](deploy/flow.location) 使用独立的限流区，添加到主站并在 CSP 的 connect-src 中加入同源 `/pro3/api/flow`。主站默认开启，可在页面独立关闭，同一浏览器记住退出状态。iOS 需用户主动开启。每次 POST 限 512 字节，固定字段、取值和 JSON 顺序。浏览器仅接受主站 Origin。iOS 的无 Origin 请求使用专用媒体类型，不开放浏览器跨域访问。客户端标记只用于选择解码方式，不能当作用户认证或成功证明。
 - 随机编号在客户端最多使用 7 天。服务端对操作统计中的安装编号和流程编号分域散列，只保留截断摘要。小时文件受目录权限保护，每小时最多 512 KiB，按最早的记录清理，最多保留 7 天。接收端记录北京时间对应的接收时刻，并按客户端次序还原时序。上传是尽力而为，网络故障、退出页面、限流或关闭统计都会造成观测缺失。
 - iOS 小报告使用 `application/vnd.helious.pro3.ios-v1+json`，附件使用 `application/vnd.helious.pro3.ios-v1.program`，操作统计使用 `application/vnd.helious.pro3.ios-v1.flow+json`。iOS 只报告实际取得的观测和固定故障类别，不构造浏览器协议轨迹。授权附件绑定来源和随机凭据。Swift 与 Go 共用[合成测试数据](../tests/ios-v1.contract.json)。

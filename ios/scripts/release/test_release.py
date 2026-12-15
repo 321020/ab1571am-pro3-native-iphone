@@ -96,10 +96,13 @@ class GuardTests(unittest.TestCase):
     def test_signing_requires_owner_main_and_manual(self):
         env = dict(TF_MODE="upload", GITHUB_REF="refs/heads/main", GITHUB_ACTIONS="true",
                    TF_RUNNER="github-hosted", GITHUB_EVENT_NAME="workflow_dispatch",
+                   GITHUB_ACTOR="JoJoJoinme", GITHUB_TRIGGERING_ACTOR="JoJoJoinme", GITHUB_RUN_ATTEMPT="1",
                    GITHUB_REPOSITORY="JoJoJoinme/ab1571am-pro3-native-iphone")
         tf.authorize("upload", env)
         for key, val in [("GITHUB_REF", "refs/heads/topic"), ("GITHUB_EVENT_NAME", "pull_request"),
                          ("GITHUB_REPOSITORY", "example/fork"), ("TF_MODE", "check"),
+                         ("GITHUB_ACTOR", "collaborator"), ("GITHUB_TRIGGERING_ACTOR", "collaborator"),
+                         ("GITHUB_RUN_ATTEMPT", "2"),
                          ("TF_RUNNER", "self-hosted")]:
             with self.assertRaises(ReleaseError):
                 tf.authorize("upload", {**env, key: val})

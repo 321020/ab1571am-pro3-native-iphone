@@ -32,7 +32,7 @@ public struct Report: Equatable {
         guard hashes.count == 2, hashes[0] == hashes[1] else { return "双耳不一致" }
         switch hashes[0] {
         case ProbeResult.originalHash: return "原版主控"
-        case ProbeResult.patchedHash: return "修改版主控"
+        case ProbeResult.patchedHash: return "原生控制版"
         case ProbeResult.popupHash: return "原生控制弹窗版"
         default: return "未知主控"
         }

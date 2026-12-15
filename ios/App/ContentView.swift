@@ -9,6 +9,7 @@ struct ContentView: View {
     @Environment(\.colorScheme) private var colors
     @State private var guide = false
     @State private var importer = false
+    @State private var checkOnly = false
     @State private var exporter = false
     @State private var approval: Approval?
     @State private var awaitingConfirmation = false
@@ -61,14 +62,31 @@ struct ContentView: View {
                                     }.padding(.horizontal, 4)
                                 }
                                 if let report = model.report { overview(report) }
+                                if let summary = model.diagnostic, !model.working && !model.locked {
+                                    diagnosis(summary)
+                                }
                                 if !waiting && !model.locked {
-                                    if model.phase == .connected && !model.saved { backupOnly }
+                                    if model.phase == .connected && !model.saved {
+                                        Button {
+                                            model.diagnose()
+                                        } label: {
+                                            Label("只读检查双耳配置", systemImage: "stethoscope")
+                                        }.secondaryAction().disabled(model.info?.backupIssue != nil)
+                                        backupOnly
+                                    }
                                     if [.idle, .connected, .prepared].contains(model.phase) { picker }
                                 }
                                 workflow.id("work")
                                 if let r = model.report, !model.working && !model.locked { reportPanel(r) }
                                 if model.phase == .idle && !waiting {
                                     Button {
+                                        checkOnly = true
+                                        importer = true
+                                    } label: {
+                                        Label("只读检查备份 ZIP", systemImage: "doc.text.magnifyingglass")
+                                    }.secondaryAction()
+                                    Button {
+                                        checkOnly = false
                                         importer = true
                                     } label: {
                                         Label("从备份恢复主控", systemImage: "doc.badge.clock")
@@ -127,7 +145,10 @@ struct ContentView: View {
         }
         .onChange(of: scene) { value in model.scene(value) }
         .fileImporter(isPresented: $importer, allowedContentTypes: [.zip]) { result in
-            if case let .success(url) = result { model.importZip(url) }
+            if case let .success(url) = result {
+                if checkOnly { model.checkZIP(url) } else { model.importZip(url) }
+            }
+            checkOnly = false
         }
         .fileExporter(
             isPresented: $exporter, document: model.backupData.map { BackupDocument(data: $0) },
@@ -168,7 +189,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 9) {
                 Label("双耳复核通过", systemImage: "checkmark.seal.fill").font(.headline).foregroundStyle(.green)
                 Text(item.title + "已在两耳运行。")
-                if item == .native {
+                if item != .original {
                     Text("请戴好双耳，在 iPhone 蓝牙设置里测试降噪、通透和耳机柄同步。若控制项未出现，请按使用指南重新配对。没有弹窗无需重刷。")
                 }
             }.panel()
@@ -245,6 +266,21 @@ struct ContentView: View {
         }
     }
 
+    private func diagnosis(_ r: PairDiagnostic) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("双耳自助排障", systemImage: "stethoscope").font(.headline)
+            Text(r.source + " · " + r.version).font(.subheadline.weight(.medium))
+            Text(r.hardwareMatches ? "启动和音频程序匹配" : "启动或音频程序不匹配，请勿安装。")
+            Text(r.distinct ? "可区分双耳识别记录" : "无法确认两耳独立身份，请勿安装。")
+            ForEach(r.infoComplete.indices, id: \.self) { i in
+                Text((i == 0 ? "连接耳" : "另一耳") + (r.infoComplete[i] ? " · 信息字段完整" : " · 部分信息字段未确认"))
+            }
+            Text(r.advice).foregroundStyle(.secondary)
+            DisclosureGroup("弹窗版的表现") { Text(r.popupAdvice).padding(.top, 6) }
+            Text("仅供排障。安装前仍需核对实际双耳和本次备份。").font(.caption).foregroundStyle(.secondary)
+        }.font(.subheadline).panel()
+    }
+
     private func overview(_ r: Report) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
@@ -303,22 +339,24 @@ struct ContentView: View {
             ForEach(Firmware.allCases) { item in
                 let selected = model.target == item
                 let current = model.info?.current == item
+                let tint = item == .original ? Color.blue : Color.brand
+                let symbol = item == .popup ? "rectangle.badge.plus" : (item == .native ? "waveform" : "arrow.counterclockwise")
                 Button {
                     model.choose(selected ? nil : item)
                 } label: {
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: item == .native ? "waveform" : "arrow.counterclockwise")
-                            .font(.title3).foregroundStyle(item == .native ? Color.brand : Color.blue)
+                        Image(systemName: symbol)
+                            .font(.title3).foregroundStyle(tint)
                             .frame(width: 42, height: 42)
                             .background(
-                                (item == .native ? Color.brand : Color.blue).opacity(0.10),
+                                tint.opacity(0.10),
                                 in: RoundedRectangle(cornerRadius: 12))
                         VStack(alignment: .leading, spacing: 6) {
                             Text(item.title).font(.headline).foregroundStyle(.primary)
-                            Text(item == .native ? "通过 iPhone 切换降噪和通透，保留耳机原有配置。" : "恢复原始主控，保留配对信息和校准数据。")
+                            Text(item.detail)
                                 .font(.subheadline).foregroundStyle(.secondary).fixedSize(
                                     horizontal: false, vertical: true)
-                            Text(current ? "当前版本" : "V310.1.865.11").font(.caption.monospacedDigit())
+                            Text(current ? "当前版本" : item == Firmware.defaultTarget ? "V310.1.865.11 · 默认版" : "V310.1.865.11").font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -398,7 +436,7 @@ struct ContentView: View {
                 Text(model.rechecking ? "已找到相同的完整暂存包，将重新核对，不重写数据页。" : "备份已保存，成品包校验通过。请先暂停播放并结束通话。")
                     .font(.subheadline).foregroundStyle(.secondary)
                 if let advice = model.featureAdvice {
-                    Label("iPhone 蓝牙控制 · 可继续安装", systemImage: "info.circle").font(.subheadline)
+                    Label("iPhone 蓝牙控制与配对提示", systemImage: "info.circle").font(.subheadline)
                     Text(advice).font(.footnote).foregroundStyle(.secondary)
                 }
                 Button(model.rechecking ? "复核已有暂存" : "准备暂存") {

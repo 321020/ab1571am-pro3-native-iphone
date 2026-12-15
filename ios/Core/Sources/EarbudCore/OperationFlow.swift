@@ -146,7 +146,7 @@ import Foundation
         }
         guard var session = current, session.seq < 2048 else { return }
         if let selected {
-            target = selected == .native ? "upgrade" : "rollback"
+            target = selected.webTarget
         } else if backupOnly {
             target = "backup"
         } else if step == .choose {

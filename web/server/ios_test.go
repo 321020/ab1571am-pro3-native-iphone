@@ -60,6 +60,21 @@ func TestIOSSwiftContract(t *testing.T) {
 		t.Fatal("verified program", e)
 	}
 }
+func TestIOSPopupReport(t *testing.T) {
+	s := &storage{dir: t.TempDir(), key: &testKey(t).PublicKey}
+	data := bytes.Replace(swiftFixture(t), []byte(`"target":"upgrade"`), []byte(`"target":"popup"`), 1)
+	data = bytes.Replace(data, []byte("program-v1"), []byte("none"), 1)
+	w := req(s, "POST", endpoint, "", iosReport, data)
+	if w.Code != 201 || w.Body.String() != `{"received":true}` || s.count != 1 || s.programs != 0 {
+		t.Fatal("popup receipt", w.Code)
+	}
+	id, _ := identity("ios", strings.Repeat("a", 64), "ios-rehearsal@example.invalid")
+	row, err := load(s.dir, id)
+	if err != nil || row.Origin != "ios" || row.Payload.Target != "popup" {
+		t.Fatal("popup misclassified", err)
+	}
+}
+
 func TestIOSNoOptInNoProgram(t *testing.T) {
 	s := &storage{dir: t.TempDir(), key: &testKey(t).PublicKey}
 	data := bytes.Replace(swiftFixture(t), []byte("program-v1"), []byte("none"), 1)
@@ -89,7 +104,8 @@ func TestIOSSeparationAndStrictFields(t *testing.T) {
 	for _, p := range [][2]string{
 		{`"ios":{`, `"ios":{"name":"private",`}, {`"v":3`, `"v":3,"v":3`}, {`"role":1`, `"role":3`},
 		{`"offset":81920`, `"offset":13`}, {`"app":"0.2.0/1"`, `"app":"secret"`}, {`"reason":"download"`, `"reason":"URL"`},
-		{`"source":"ios"`, `"source":"web"`}, {`"distinct"`, `"same"`}, {`"zip":true`, `"zip":false`}, {`"target":"upgrade"`, `"target":"popup"`},
+		{`"source":"ios"`, `"source":"web"`}, {`"distinct"`, `"same"`}, {`"zip":true`, `"zip":false`}, {`"target":"upgrade"`, `"target":"unknown"`},
+		{`"web":14`, `"web":13`},
 		{`"transfer":{`, `"transfer":{"ip":"0",`},
 	} {
 		b := bytes.Replace(data, []byte(p[0]), []byte(p[1]), 1)

@@ -153,6 +153,7 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
             try check(offset >= 0 && offset + 256 <= input.count)
             var bytes = [UInt8](input[offset..<(offset + 256)])
             if fault == "corrupt" && offset == 0x5400 { bytes[3] ^= 1 }
+            if fault == "config-corrupt" && offset == 0x7ef000 { bytes[0] ^= 1 }
             try raw([0, 0, 0, 0] + little(Flash.base + offset + (fault == "address" ? 256 : 0)) + bytes)
         case 0xcd4: try raw([0, UInt8(activeRole)])
         case 0xcd6: try done([p[0], UInt8(charge[Int(p[0]) ^ activeRole])])
@@ -306,7 +307,7 @@ final class TransferTests: XCTestCase {
         XCTAssertTrue(link.modes.isEmpty)
     }
 
-    @MainActor private func fixture(_ target: Firmware) throws -> (Pair, BackupReference) {
+    @MainActor private func fixture(_ target: Firmware, from starting: Firmware? = nil) throws -> (Pair, BackupReference) {
         guard let root = ProcessInfo.processInfo.environment["EARBUD_FIXTURES"] else {
             throw XCTSkip("Workstation integration uses local, never published images.")
         }
@@ -314,8 +315,9 @@ final class TransferTests: XCTestCase {
             try Data(contentsOf: URL(fileURLWithPath: root + "/" + name))
         }
         let pair = Pair()
-        let input = try file(target == .native ? "original.zip" : "native.zip")
-        let restore = try BackupReference.read(file(target == .native ? "native.zip" : "original.zip"))
+        let current = starting ?? (target == .native ? .original : .native)
+        let input = try file(current.rawValue + ".zip")
+        let restore = try BackupReference.read(file(target.rawValue + ".zip"))
         pair.archiveImages = try LocalArchive.decode(input).images
         pair.targetBytes = try file(target.fileName)
         return (pair, restore)
@@ -383,13 +385,45 @@ final class TransferTests: XCTestCase {
         return s
     }
 
-    @MainActor func testBothDirectionsActiveAndCompatibility() async throws {
-        for (target, other) in [(Firmware.native, false), (.original, false), (.native, true)] {
-            let (link, source) = try fixture(target)
+    @MainActor func testReadOnlyDiagnosisChecksBothConfigurationDigests() async throws {
+        for fault in ["", "config-corrupt"] {
+            let (link, _) = try fixture(.native, from: .popup)
+            let s = EarbudSession(testLink: link, pause: { _ in })
+            _ = try await s.inspect()
+            link.fault = fault
+            do {
+                let result = try await s.diagnose()
+                XCTAssertEqual(fault, "")
+                XCTAssertEqual(result.version, Firmware.popup.title)
+                XCTAssertTrue(result.distinct && result.hardwareMatches)
+                XCTAssertEqual(s.step, .inspected)
+            } catch {
+                XCTAssertEqual(fault, "config-corrupt")
+                XCTAssertTrue(error.localizedDescription.contains("配置区校验失败"))
+                XCTAssertEqual(s.step, .closed)
+            }
+            XCTAssertTrue(link.modes.isEmpty)
+            XCTAssertNil(link.calls[0x402])
+            XCTAssertNil(link.calls[0x1c11])
+            XCTAssertNil(s.archive)
+            XCTAssertNil(s.target)
+            XCTAssertNil(s.support.attachment)
+        }
+    }
+
+    @MainActor func testAllTargetDirectionsActiveAndCompatibility() async throws {
+        let directions = Firmware.allCases.flatMap { from in
+            Firmware.allCases.filter { $0 != from }.map { (from, $0, false) }
+        }
+        for (from, target, other) in directions + [(.original, .native, true)] {
+            let (link, source) = try fixture(target, from: from)
             link.incompatible = other
             link.limit = target == .native ? 182 : 20
             let session = try await prepared(link, target, source)
             XCTAssertEqual(session.usesActive, !other)
+            if target == .popup {
+                XCTAssertTrue(try XCTUnwrap(session.featureAdvice).contains("运行时"))
+            }
             link.fault = "reordered"
             try await session.stage(confirmed: target, foreground: { true })
             XCTAssertEqual(link.modes, other ? [0, 0] : [1, 1])
@@ -413,7 +447,7 @@ final class TransferTests: XCTestCase {
             } catch {}
             XCTAssertEqual(link.calls[0x1c11], 1)
             let recovered = try XCTUnwrap(pending)
-            let (newLink, _) = try fixture(target == .native ? .original : .native)
+            let (newLink, _) = try fixture(from, from: target)
             let next = EarbudSession(link: newLink)
             _ = try await next.inspect()
             newLink.fault = "wrong-pair"

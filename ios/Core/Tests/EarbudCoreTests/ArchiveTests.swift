@@ -36,12 +36,16 @@ final class ArchiveTests: XCTestCase {
         guard let root = env["EARBUD_FIXTURES"], let out = env["EARBUD_EXPORTS"] else {
             throw XCTSkip("Private backups stay on the owner's machine.")
         }
-        for name in ["original", "native", "fast-original", "fast-native"] {
-            let expected: Firmware = name.hasSuffix("original") ? .original : .native
+        for name in ["original", "native", "fast-original", "fast-native", "popup"] {
+            let expected = try XCTUnwrap(Firmware(rawValue: name.replacingOccurrences(of: "fast-", with: "")))
             let archive = try Data(contentsOf: URL(fileURLWithPath: root + "/" + name + ".zip"))
             let data = try LocalArchive.decode(archive)
             let reference = try BackupReference.read(archive)
             XCTAssertEqual(reference.target, expected)
+            let summary = try PairDiagnostic.checkZIP(archive)
+            XCTAssertEqual(summary.version, expected.title)
+            XCTAssertTrue(summary.distinct && summary.hardwareMatches)
+            XCTAssertEqual(summary.infoComplete.count, 2)
             XCTAssertEqual(reference.bindings.count, 2)
             XCTAssertEqual(reference.isFast, name.hasPrefix("fast-"))
             let snap = try Snapshot(data.images, hash: expected.runningHash, coverage: data.coverage)
@@ -52,12 +56,16 @@ final class ArchiveTests: XCTestCase {
             try exported.write(to: URL(fileURLWithPath: out + "/ios-" + name + ".zip"), options: .atomic)
             let binary = try Data(contentsOf: URL(fileURLWithPath: root + "/" + expected.fileName))
             try expected.verify(binary)
+            for other in Firmware.allCases where other != expected {
+                XCTAssertThrowsError(try other.verify(binary))
+            }
             XCTAssertTrue(data.images.allSatisfy { $0[Flash.mcu].elementsEqual(binary.dropFirst(4096)) })
             if name == "original" {
                 for pos in [0, 8, 18, 41, 2_097_152, exported.count - 1] {
                     var corrupt = exported
                     corrupt[pos] ^= 1
                     XCTAssertThrowsError(try BackupReference.read(corrupt))
+                    XCTAssertThrowsError(try PairDiagnostic.checkZIP(corrupt))
                 }
                 XCTAssertThrowsError(try BackupReference.read(exported + Data([1])))
             }

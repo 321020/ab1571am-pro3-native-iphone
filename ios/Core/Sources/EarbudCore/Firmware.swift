@@ -76,19 +76,53 @@ enum Flash {
 }
 
 public enum Firmware: String, CaseIterable, Identifiable, Codable, Sendable {
-    case native, original
+    // Existing raw values also identify pending installations across app updates.
+    case popup, native, original
+    public static let defaultTarget: Firmware = .popup
     public var id: String { rawValue }
-    public var title: String { self == .native ? "iPhone 原生控制版" : "原版固件" }
+    public var title: String {
+        switch self {
+        case .popup: return "iPhone 原生控制弹窗版"
+        case .native: return "iPhone 原生控制版"
+        case .original: return "原版固件"
+        }
+    }
+    public var detail: String {
+        switch self {
+        case .popup: return "支持降噪和通透，增加近距离配对提示和连接卡片。实际显示取决于配对状态。"
+        case .native: return "在 iPhone 蓝牙设置里切换降噪和通透，同步耳机柄操作，沿用原有弹窗设置。"
+        case .original: return "恢复原始主控，保留配对、校准和设备信息上报设置。"
+        }
+    }
+    var webTarget: String {
+        switch self {
+        case .popup: return "popup"
+        case .native: return "upgrade"
+        case .original: return "rollback"
+        }
+    }
     public var fileName: String {
-        self == .native ? "pro3-apple-native.fota.bin" : "pro3-original-rollback.fota.bin"
+        switch self {
+        case .popup: return "pro3-apple-popup.fota.bin"
+        case .native: return "pro3-apple-native.fota.bin"
+        case .original: return "pro3-original-rollback.fota.bin"
+        }
     }
     public var url: URL { URL(string: "https://www.helious.xyz/pro3/packages/" + fileName)! }
     public var packageHash: String {
-        self == .native
-            ? "5a9360a8abdda8231852985c5959d72b031e49bed0cdc84fa4b080e4b39796dc"
-            : "eb27b920ee9bd52a9b3fa9a3f8ac024e34d4e035d5228eb0d2f7e3020e23df46"
+        switch self {
+        case .popup: return "e7bee70a00637fa4e72e6e1a6b1107690da82bfdce79e1c3d5fc928bd9fafbd6"
+        case .native: return "5a9360a8abdda8231852985c5959d72b031e49bed0cdc84fa4b080e4b39796dc"
+        case .original: return "eb27b920ee9bd52a9b3fa9a3f8ac024e34d4e035d5228eb0d2f7e3020e23df46"
+        }
     }
-    public var runningHash: String { self == .native ? ProbeResult.patchedHash : ProbeResult.originalHash }
+    public var runningHash: String {
+        switch self {
+        case .popup: return ProbeResult.popupHash
+        case .native: return ProbeResult.patchedHash
+        case .original: return ProbeResult.originalHash
+        }
+    }
     public static let fileSize = 2_355_200
     public static func matching(_ hash: String) -> Firmware? { allCases.first { $0.runningHash == hash } }
 
@@ -114,7 +148,7 @@ public struct Inspection: Sendable, Equatable {
     public var current: Firmware? { Firmware.matching(hash) }
     public var known: Bool {
         sdk == Flash.sdk && build == Flash.build && version == Flash.version
-            && (current != nil || hash == ProbeResult.popupHash)
+            && current != nil
     }
     public var hardwareMatches: Bool { bootMatches && dspMatches }
     public var fast: Bool { known && hardwareMatches && backupIssue == nil }
@@ -157,7 +191,15 @@ struct FeaturePreferences: Equatable, Sendable {
     let reporting: UInt8?
     let groupComplete: Bool
 
-    static func advice(_ pair: [Self]) -> String {
+    static func advice(_ pair: [Self], for target: Firmware = .native) -> String {
+        if target == .popup {
+            let note = "弹窗版运行时启用近距离配对提示，信息完整加载后向已连接的手机发送设备信息。不会改写配对和校准区。"
+            guard pair.count == 2, pair.allSatisfy({
+                $0.groupComplete && ($0.proximity ?? 255) <= 2 && ($0.reporting ?? 255) <= 1
+            }) else { return note + "部分功能配置未能确认，弹窗可能不显示。" }
+            return note + (pair.contains { $0.proximity == 2 }
+                ? "部分提示取决于连接状态。" : "一副样机已确认出现弹窗，实际效果取决于耳机和 iPhone 的配对状态。")
+        }
         guard pair.count == 2 else { return "暂时无法判断弹窗和卡片效果，安装会保留原设置。" }
         let prefix = pair[0] != pair[1] ? "两耳功能设置有差异。" : pair[0].service != 0 ? "检测到不同的功能设置。" : ""
         if pair.contains(where: { $0.reporting == 0 }) {
@@ -193,7 +235,12 @@ struct Settings {
 
     init(_ image: Data) throws {
         try require(image.count == Flash.size, "需要每耳完整的 8 MiB 备份。")
-        let data = Array(image.suffix(65536))
+        try self.init(area: Data(image.suffix(65536)))
+    }
+
+    init(area: Data) throws {
+        try require(area.count == 65536, "配置区长度不完整。")
+        let data = Array(area)
         var seen = Set<String>()
         var keys = [String: [UInt8]]()
         let limits = [

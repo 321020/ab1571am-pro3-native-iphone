@@ -8,13 +8,13 @@
 
 ## 主站默认版本
 
-2026 年 12 月 14 日起，[主站](https://www.helious.xyz/pro3/)预选 **iPhone 原生控制弹窗版**，仍可手动选择此前的原生控制版和原版回退。弹窗版已在一副第三方 Pro 3 上刷写，重启后逐耳完整读回与成品载荷一致，机主确认 iPhone 出现弹窗。其他设备和配对环境的表现仍需验证。这里的旧单字节生成工具只对应此前的原生控制版，不能生成新的弹窗版。主站、iOS 客户端和本地实验工具的可安装目标分别说明。
+2026 年 12 月 14 日起，[主站](https://www.helious.xyz/pro3/)预选 **iPhone 原生控制弹窗版**，仍可手动选择此前的原生控制版和原版回退。弹窗版已在一副第三方 Pro 3 上刷写，重启后逐耳完整读回与成品载荷一致，机主确认 iPhone 出现弹窗。其他设备和配对环境的表现仍需验证。这里的旧单字节生成工具只对应此前的原生控制版，不能生成新的弹窗版。主站与 iOS 客户端使用相同的三份固定成品；本地实验工具单独说明。
 
 ## 使用入口
 
 - [网页固件助手](https://www.helious.xyz/pro3/) · [Web v14 源码](web/README.md) · [排障与兼容性判断](web/DIAGNOSTICS.md) · [排障服务](web/server/README.md)
 - [上一版 Web v13 下载与校验文件](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/releases/tag/web-diagnostics-v13)（网页和服务端源码，含合成测试，不含固件、用户资料或密钥）
-- [iOS 耳机固件助手与真机验证说明](ios/README.md)（免费，TestFlight 内测准备中）
+- [iOS 耳机固件助手与真机验证说明](ios/README.md)（免费，TestFlight 内部测试）
 - [内测录入资料](ios/BETA.md) · [隐私说明](ios/PRIVACY.md) · [支持与排查](ios/SUPPORT.md)
 - [TestFlight 内测准备、签名和上传](ios/TESTFLIGHT.md) · [手动运行工作流](https://github.com/JoJoJoinme/ab1571am-pro3-native-iphone/actions/workflows/testflight.yml)
 - [完整刷写指南](docs/刷写指南.md)
@@ -22,7 +22,7 @@
 - [精确固件配置](profile.json)
 - [参考资料与依赖说明](THIRD_PARTY_NOTICES.md)
 
-**iPhone 用户**请从上方 iOS 入口开始。App 只从[项目网站](https://www.helious.xyz/pro3/)下载两份已核验的固定成品包之一。用户 ZIP 仅用于备份、核对设备与选择目标，App 不会从中修改或生成安装包。iPhone 诊断服务、换耳和安装仍待真机验证。
+**iPhone 用户**请从上方 iOS 入口开始。App 只从[项目网站](https://www.helious.xyz/pro3/)下载三份已核验的固定成品包之一。用户 ZIP 仅用于备份、核对设备与选择目标，App 不会从中修改或生成安装包。iPhone 诊断服务、换耳和安装仍待真机验证。
 
 ## 早期 Android 实验复现
 

@@ -309,8 +309,10 @@ def authorize(mode, env):
     require(env.get("GITHUB_ACTIONS") == "true" and env.get("TF_RUNNER") == "github-hosted"
             and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and env.get("GITHUB_REF") == "refs/heads/main"
             and env.get("GITHUB_REPOSITORY") == "JoJoJoinme/ab1571am-pro3-native-iphone"
+            and env.get("GITHUB_ACTOR") == env.get("GITHUB_TRIGGERING_ACTOR") == "JoJoJoinme"
+            and env.get("GITHUB_RUN_ATTEMPT") == "1"
             and mode in ("validate", "upload", "status") and env.get("TF_MODE") == mode,
-            "Signed actions require a manual run from main in the original repository.")
+            "Signed actions require a fresh manual run by the owner from main in the original repository.")
     if mode == "status":
         require(env.get("TF_LOOKUP") and env.get("TF_LOOKUP") == env.get("TF_BUILD"),
                 "Specify the existing build number to query.")

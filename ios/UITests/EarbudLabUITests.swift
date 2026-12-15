@@ -30,11 +30,17 @@ final class EarbudLabUITests: XCTestCase {
         XCTAssertEqual(usage.value as? String, "1")
         XCTAssertTrue(app.buttons["flow-confirm"].exists)
         XCTAssertTrue(app.buttons["从备份恢复主控"].exists)
+        XCTAssertTrue(app.buttons["只读检查备份 ZIP"].exists)
+        let popup = app.buttons["iPhone 原生控制弹窗版"]
+        reveal(popup, in: app)
+        XCTAssertTrue(popup.isSelected)
+        capture(app, "07 Default firmware")
         let native = app.buttons["iPhone 原生控制版"]
         let original = app.buttons["原版固件"]
         reveal(native, in: app)
         native.tap()
         XCTAssertTrue(native.isSelected)
+        XCTAssertFalse(popup.isSelected)
         reveal(original, in: app)
         original.tap()
         XCTAssertTrue(original.isSelected)
@@ -42,7 +48,11 @@ final class EarbudLabUITests: XCTestCase {
         XCTAssertFalse(app.buttons["开始暂存"].exists)
         XCTAssertFalse(app.buttons["确认安装"].exists)
         XCTAssertFalse(app.buttons["下载并校验成品包"].exists)
-        app.swipeDown()
+        for _ in 0..<4 where !popup.isHittable { app.swipeDown() }
+        popup.tap()
+        XCTAssertTrue(popup.isSelected)
+        XCTAssertFalse(original.isSelected)
+        XCTAssertFalse(app.buttons["准备暂存"].exists)
         let guide = app.buttons["使用指南"]
         XCTAssertTrue(guide.isHittable)
         guide.tap()

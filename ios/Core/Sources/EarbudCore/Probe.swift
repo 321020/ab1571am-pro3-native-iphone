@@ -243,7 +243,7 @@ public struct Probe {
                 throw ProbeFailure("主控校验范围或角色不符。")
             }
             let digest = b.suffix(32).map { String(format: "%02x", $0) }.joined()
-            guard digest == ProbeResult.originalHash || digest == ProbeResult.patchedHash else {
+            guard Firmware.matching(digest) != nil else {
                 throw ProbeFailure("当前主控校验值不在已知版本中。")
             }
             if let first = hashes.first, first != digest { throw ProbeFailure("两耳主控校验值不一致。") }

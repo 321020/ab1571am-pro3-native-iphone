@@ -8,6 +8,22 @@ import XCTest
 #endif
 
 final class FlowTests: XCTestCase {
+    @MainActor func testFlowAndSupportUseTheSameWebTarget() async throws {
+        var events = [URLRequest]()
+        let flow = OperationFlow(saved: nil, reviewing: false, store: { _ in }, now: { 0 },
+                                 deliver: { events.append($0) })
+        flow.allow(true)
+        for item in Firmware.allCases {
+            flow.record(.choose, .ok, target: item)
+            let body = try XCTUnwrap(events.last?.httpBody)
+            let event = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(event["target"] as? String, item.webTarget)
+            let report = SupportCase(stage: .inspect, message: "", evidence: .init(), target: item,
+                                     fraction: 0, seconds: 1, fast: nil)
+            XCTAssertEqual(report.report.target, item.webTarget)
+        }
+    }
+
     @MainActor func testExplicitOptInReviewAndRevocation() async throws {
         var saved: Data?
         var now: TimeInterval = 100

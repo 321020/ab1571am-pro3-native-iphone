@@ -117,7 +117,7 @@ func decode(raw []byte) (Report, error) {
 	}
 	if p.V != 1 || !in(p.Web, 8, 14) || !p.validExtra() || !p.validClient() || !one(p.Platform, "desktop android ios other") ||
 		!one(p.Browser, "chrome edge other") || !one(p.Issue, issues) || !one(p.Step, steps) ||
-		!one(p.Mode, "none fast full active background resume") || !one(p.Target, "none popup upgrade rollback") || (p.Target == "popup" && (p.Web != 14 || p.Source == "ios")) ||
+		!one(p.Mode, "none fast full active background resume") || !one(p.Target, "none popup upgrade rollback") || (p.Target == "popup" && p.Web != 14) ||
 		p.Seconds < 0 || p.Seconds > 86400 || p.Percent < 0 || p.Percent > 100 || !model.MatchString(p.Model) ||
 		!version.MatchString(p.Version) || !build.MatchString(p.Build) || !sdk.MatchString(p.SDK) ||
 		!one(p.Sample, "- ff zero equal different") || !one(p.Binding, "- same distinct missing") ||

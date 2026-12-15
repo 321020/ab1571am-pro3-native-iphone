@@ -95,15 +95,20 @@ struct GuideView: View {
                         .secondary)
                 }
                 Section("下载与排障") {
+                    Text("已有备份时可直接点“只读检查备份 ZIP”。连接后可点“只读检查双耳配置”，不需要先做完整备份。检查不会写入或选择恢复目标。")
                     Text("下载可暂停。网络短暂中断时最多自动重试 3 次，连续 180 秒没有新数据才按超时处理。请保持前台和蓝牙连接，继续下载无需重做备份。")
                     Text("失败后可点“上传排障包”，填写微信号、手机号或邮箱并主动提交小报告。程序固件另行勾选，默认关闭。附件中断时小报告仍会保留。")
                     Text("反馈只用于排障和联系，保留不超过 7 天。上传不会触发刷写或重新提交安装。")
                 }
                 Section("成品包和隐私") {
-                    Text("只下载两份已验证的固定成品包之一。两种主控版本号相同，靠完整校验值区分。保留配对和校准区，不从用户备份生成安装包。")
+                    Text("默认选择原生控制弹窗版。三种主控都显示 V310.1.865.11，靠完整校验值区分。只下载所选成品包，保留配对和校准区，不从用户备份生成安装包。")
                     ForEach(Firmware.allCases) { item in
                         DisclosureGroup(item.title + " · SHA-256") {
+                            Text(item.detail)
+                            Text("整包").font(.caption.bold())
                             Text(item.packageHash).font(.footnote.monospaced()).textSelection(.enabled)
+                            Text("主控").font(.caption.bold())
+                            Text(item.runningHash).font(.footnote.monospaced()).textSelection(.enabled)
                         }
                     }
                     Text(

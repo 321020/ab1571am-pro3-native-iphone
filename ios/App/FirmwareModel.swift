@@ -43,7 +43,8 @@ final class FirmwareModel: ObservableObject {
     }
     @Published private(set) var info: Inspection?
     @Published private(set) var sample = false
-    @Published private(set) var target: Firmware?
+    @Published private(set) var diagnostic: PairDiagnostic?
+    @Published private(set) var target: Firmware? = .defaultTarget
     @Published private(set) var pending: PendingInstallation?
     @Published private(set) var completed: Firmware?
     @Published private(set) var reference: BackupReference?
@@ -98,7 +99,7 @@ final class FirmwareModel: ObservableObject {
     private func context(_ message: String, at step: FailureStage) -> SupportCase {
         SupportCase(
             stage: step, message: message, evidence: session?.support ?? SupportEvidence(),
-            target: target ?? pending?.target, fraction: progress,
+            target: pending?.target ?? target, fraction: progress,
             seconds: Date().timeIntervalSince(sessionStarted),
             fast: stageFast ?? info?.fast, rechecking: wasRechecking,
             transfer: lastDownload, run: flow.runID)
@@ -126,7 +127,10 @@ final class FirmwareModel: ObservableObject {
         do {
             pending = try ReceiptStore.load()
             journalError = false
-            if pending != nil { status = "请等待耳机重启并重新连接，然后复核安装。" }
+            if pending != nil {
+                target = nil
+                status = "请等待耳机重启并重新连接，然后复核安装。"
+            }
         } catch {
             journalError = true
             notice("本机存在无法读取的安装记录。请解锁 iPhone 后重新打开，切勿重复安装。", at: .reboot)
@@ -183,6 +187,7 @@ final class FirmwareModel: ObservableObject {
 
     private func stopLink(_ text: String, clearInfo: Bool = true) {
         generation = UUID()
+        diagnostic = nil
         resetDownload()
         task?.cancel()
         task = nil
@@ -262,6 +267,7 @@ final class FirmwareModel: ObservableObject {
 
     func showSample() {
         guard phase == .idle && pending == nil else { return }
+        diagnostic = nil
         issue = nil
         completed = nil
         info = nil
@@ -269,6 +275,7 @@ final class FirmwareModel: ObservableObject {
     }
     func find() {
         guard phase == .idle, foreground else { return }
+        diagnostic = nil
         issue = nil
         info = nil
         sample = false
@@ -367,8 +374,43 @@ final class FirmwareModel: ObservableObject {
         issue = nil
         transition(.connected, saved ? "已保存本次备份。" : "预检完成，请确认目标固件。")
     }
+    func checkZIP(_ url: URL) {
+        guard phase == .idle, maySelect, foreground, task == nil else { return }
+        diagnostic = nil
+        sessionStarted = Date()
+        perform(.check, "正在本机检查双耳 ZIP", step: .importing) { [self] in
+            do {
+                let report = try await Task.detached {
+                    try PairDiagnostic.checkZIP(BackupDocument.read(url))
+                }.value
+                try Task.checkCancellation()
+                diagnostic = report
+                flow.record(.importing, .ok, percent: 100)
+                transition(.idle, "ZIP 检查完成，未更改所选固件。")
+            } catch {
+                try Task.checkCancellation()
+                let reason = (error as? LocalizedError)?.errorDescription ?? "无法读取 ZIP，请选择双耳原始备份。"
+                notice(reason, at: .importing)
+                transition(.idle, "检查未通过，未写入耳机。")
+            }
+        }
+    }
+    func diagnose() {
+        guard phase == .connected, !saved, let s = session, info?.backupIssue == nil,
+            pending == nil, foreground, task == nil else { return }
+        diagnostic = nil
+        perform(.check, "正在只读检查双耳配置", step: .hardware) { [self] in
+            let report = try await s.diagnose(progress: display)
+            try Task.checkCancellation()
+            info = s.inspection
+            diagnostic = report
+            flow.record(.hardware, .ok, percent: 100)
+            transition(.connected, "只读检查完成，未写入耳机。")
+        }
+    }
     func importZip(_ url: URL) {
         guard allowsImport else { return }
+        diagnostic = nil
         let s = session
         let previous = phase
         reference = nil

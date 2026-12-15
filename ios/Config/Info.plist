@@ -22,6 +22,8 @@
     <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>通过蓝牙检查并备份你选择的双耳耳机。只有在你确认后才会写入固件，并在再次确认后安装。</string>
     <key>UIApplicationSceneManifest</key>

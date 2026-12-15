@@ -9,6 +9,15 @@ import {featureAdvice} from '../dist/features.mjs'
 const profile={model:'A3065',peer:new Uint8Array([5,6]),knownBuild:true,sdk:'test',build:'verified',
   hardware:{boot:true,dsp:true}}
 const current={hash:POPUP_MCU,channel:1,levels:[80,81],version:'V310.1.865.11',state:[257,257]}
+test('web choices, default and all download pins match the iOS contract',()=>{
+ const contract=JSON.parse(readFileSync(new URL('./firmware.contract.json',import.meta.url),'utf8'))
+ const html=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8')
+ const inputs=[...html.matchAll(/<input [^>]*name="target"[^>]*value="([^"]+)"[^>]*>/g)]
+ assert.deepEqual(inputs.filter(([tag])=>/\bchecked\b/.test(tag)).map(([,key])=>key),[contract[0].target])
+ assert.deepEqual(inputs.map(([,target])=>({
+   target,url:releaseURL(target),file:releaseFor(target).packet,mcu:releaseFor(target).hash
+ })),contract)
+})
 test('popup is identified by MCU digest, never by the shared version string',()=>{
  const variants=['popup','upgrade','rollback']
  assert.equal(new Set(variants.map(t=>releaseFor(t).packet)).size,3)
