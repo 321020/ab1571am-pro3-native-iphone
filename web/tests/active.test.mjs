@@ -61,12 +61,21 @@ test('Active is bound to the approved build, hardware, original session and blan
  assert.equal(allowsActive(image,{...source},target),false)
  assert.equal(allowsActive(image,source,'rollback'),false)
  await assert.rejects(stage({request:fail},target,image,source,fail,fail,true,'active'),/Active/)
- for(const [profile,stored] of [[{knownBuild:false},false],[{hardware:{dsp:false,boot:true}},false],[{},true]]){
+ await assert.rejects(issue(t,'upgrade',{hardware:{dsp:false,boot:true}}),/仅可备份/)
+ for(const [profile,stored] of [[{knownBuild:false},false],[{},true]]){
   const x=await issue(t,'upgrade',profile,stored)
   assert.equal(allowsActive(x.image,x.source,x.target),false)
  }
  image[38]^=1
  await assert.rejects(stage({request:fail},target,image,source,fail,fail,false,'active'),/校验失败/)
+})
+test('background staging requires the exact approved bytes, source object and stored status before I/O',{skip},async t=>{
+ const {image,source,target}=await issue(t)
+ for(const [bytes,device,stored] of [[image.slice(),source,false],[image,{...source},false],[image,source,true]]){
+  await assert.rejects(stage({request:fail},target,bytes,device,fail,fail,stored,'background'),/匹配记录/)
+ }
+ const saved=await issue(t,'upgrade',{},true)
+ await assert.rejects(stage({request:fail},saved.target,saved.image,saved.source,fail,fail,false),/匹配记录/)
 })
 // Independent reference bit order, storage model and exact-byte comparison.
 function reverse(v){let r=0;for(let i=0;i<8;i++){r=(r<<1)|(v&1);v>>>=1}return r}

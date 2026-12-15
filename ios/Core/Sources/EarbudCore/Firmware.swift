@@ -134,6 +134,11 @@ public enum Firmware: String, CaseIterable, Identifiable, Codable, Sendable {
     }
 }
 
+struct ProgramPair: Sendable, Equatable {
+    let boot: String
+    let dsp: String
+}
+
 public struct Inspection: Sendable, Equatable {
     public let sdk: String
     public let build: String
@@ -145,6 +150,7 @@ public struct Inspection: Sendable, Equatable {
     public let dspMatches: Bool
     let channel: UInt8
     let peer: [UInt8]
+    var observed: [ProgramPair] = []
 
     public var current: Firmware? { Firmware.matching(hash) }
     public var known: Bool {
@@ -153,11 +159,14 @@ public struct Inspection: Sendable, Equatable {
     }
     public var hardwareMatches: Bool { bootMatches && dspMatches }
     public var fast: Bool { known && hardwareMatches && backupIssue == nil }
-    // A pinned .12 program may prove identity using independent readbacks.
-    // Keep accelerated capture and Active transfer limited to the .11 path.
+    // Read-only identity proof is independent of the version stored by the
+    // accessory. Unknown programs cannot become an installation source here.
     var canVerifyEqualSamples: Bool {
-        fast || (version == "V310.1.865.12" && sdk == Flash.sdk && build == Flash.build
-            && current != nil && hardwareMatches && backupIssue == nil)
+        let pinned = sdk == Flash.sdk && build == Flash.build && current != nil && hardwareMatches
+        // Incompatible hardware can only produce a verified, local diagnostic backup.
+        let diagnostic = !hardwareMatches && observed.count == 2 && !sdk.isEmpty && !build.isEmpty
+        return backupIssue == nil && (pinned || diagnostic)
+            && version.range(of: #"^V[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}\.[0-9]{1,4}$"#, options: .regularExpression) != nil
     }
     public var backupIssue: String? {
         guard states.count == 2, states[0] == states[1], [0xffff, 0x0101].contains(states[0]) else {
@@ -170,7 +179,15 @@ public struct Inspection: Sendable, Equatable {
     }
     public var installationIssue: String? {
         if let issue = backupIssue { return issue }
-        return hardwareMatches ? nil : "启动程序或音频程序不同，仅支持备份。"
+        if hardwareMatches { return nil }
+        var parts = [String]()
+        for (i, program) in observed.enumerated() {
+            let label = i == 0 ? "连接耳的" : "另一耳的"
+            if program.boot != Flash.bootHash { parts.append(label + "启动程序") }
+            if program.dsp != Flash.dspHash { parts.append(label + "音频程序") }
+        }
+        return (parts.isEmpty ? "启动程序或音频程序" : parts.joined(separator: "、"))
+            + "与已验证版本不同，仅支持备份。"
     }
     public func eligible(for target: Firmware?) throws {
         if let issue = backupIssue { throw WorkflowError(issue) }
@@ -182,7 +199,7 @@ public struct Inspection: Sendable, Equatable {
     func sameAs(_ other: Inspection) -> Bool {
         sdk == other.sdk && build == other.build && version == other.version && states == other.states
             && hash == other.hash && channel == other.channel && peer == other.peer
-            && bootMatches == other.bootMatches && dspMatches == other.dspMatches
+            && bootMatches == other.bootMatches && dspMatches == other.dspMatches && observed == other.observed
     }
     public var report: Report {
         Report(

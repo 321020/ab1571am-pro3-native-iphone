@@ -1,11 +1,10 @@
-// Constrained to the two reproducible containers for this exact Pro 3 build.
+// Constrained to the pinned containers for this Pro 3 build.
 // No external files, address inputs, generic writes, automatic retries or erase.
 import {fault,insist,note} from './evidence.mjs'
 import { frame } from './reader.mjs'
-import { releaseFor, targetForHash, sha256, isIssuedRelease, activeCandidate, MODEL, BOOT, DSP } from './firmware.mjs'
+import { releaseFor, targetForHash, sha256, isIssuedRelease, activeCandidate, MODEL, programRegions, validDigest, FAST_VERSION as VERSION } from './firmware.mjs'
 
 const START = 0x4b1000, LENGTH = 0x23f000, READY = 0x0311
-const VERSION = 'V310.1.865.11'
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 const word = (b,i) => b[i] | b[i+1] << 8
 const u32 = (b,i) => (word(b,i) | word(b,i+2) << 16) >>> 0
@@ -91,15 +90,26 @@ function checksum(link,role,staged,session=staged) {
 // Compare on-device digests before spending time reading 65,536 backup pages.
 // A new build may still be backed up if its audio DSP differs.
 export async function checkHardware(link, onRegion) {
-  const checks={boot:true,dsp:true}
+  const checks={boot:true,dsp:true,byEar:[]}
   for (const role of [0,1]) {
-    const boot=await regionHash(link,role,0x3000,0x10000,false)
-    const dsp=await regionHash(link,role,0x14000,0x1b6000,false)
-    onRegion?.(role,boot,dsp)
-    if(boot!==BOOT) checks.boot=false
-    if(dsp!==DSP) checks.dsp=false
+    const ear={}
+    for(const {name,start,end,expected} of programRegions) {
+      const read=()=>regionHash(link,role,start,end-start,false)
+      const sum=await read()
+      insist(validDigest(sum),'耳机返回了无效的校验值。','digest-empty',role,start)
+      // Confirm a negative observation once. Never promote a changing digest
+      // to a match, even if the second response happens to equal the pin.
+      if(sum!==expected){
+        insist(await read()===sum,'同一区域两次校验值不一致，已停止。','digest-drift',role,start)
+        checks[name]=false
+      }
+      ear[name]=sum
+    }
+    checks.byEar.push(Object.freeze(ear))
+    onRegion?.(role,ear.boot,ear.dsp)
   }
-  return checks
+  Object.freeze(checks.byEar)
+  return Object.freeze(checks)
 }
 export async function inspect(link,{readOnly=false}={}) {
   const device = await info(link,readOnly)
@@ -111,6 +121,7 @@ export async function inspect(link,{readOnly=false}={}) {
 }
 export function supportsPackage(device,profile) {
   return profile?.model===MODEL && profile.peer?.length===2 && profile.peer[0]===5 &&
+    profile.hardware?.boot!==false && profile.hardware?.dsp!==false &&
     !!profile.build && !!profile.sdk && /^[a-f0-9]{64}$/.test(device.hash)
 }
 export function testedSource(device,profile) {
@@ -243,22 +254,20 @@ export async function stage(link, target, image, initial, onProgress, sleep=wait
   const foreground=mode==='active'
   if (foreground) check(!alreadyPresent && allowsActive(image,initial,target),
     'Active 仅支持已核验的主控版本和空白暂存区。')
-  const recovery=isIssuedRelease(image,initial,target)
   const bytes = new Uint8Array(image)
   const expected = releaseFor(target).packet
   check(bytes.length===LENGTH && await sha256(bytes)===expected,'暂存前固件包校验失败。')
+  check(isIssuedRelease(image,initial,target,alreadyPresent),'缺少本次备份与成品包的匹配记录。')
   if (alreadyPresent) {
-    check(recovery && initial.state.every(x=>x===0xffff),'不能复用未验证的暂存。')
+    check(initial.state.every(x=>x===0xffff),'不能复用未验证的暂存。')
     // Until 1c08 opens FOTA, query the staged address using the normal pipe.
     await requireStored(link,expected,false)
   }
   const {pages,sectors}=plan(bytes)
-  const current = await inspect(link,{readOnly:recovery})
-  if(recovery) {
-    backupEligible(current)
-    check(isIssuedRelease(image,initial,target) && current.version===initial.version &&
-      current.hash===initial.hash,'恢复前实际固件已变化。')
-  } else eligible(current,target)
+  const current = await inspect(link,{readOnly:true})
+  backupEligible(current)
+  check(isIssuedRelease(image,initial,target,alreadyPresent) && current.version===initial.version,
+    '暂存前实际固件已变化。')
   check(current.hash===initial.hash && current.channel===initial.channel && same(current.state,initial.state),
     '备份后连接耳或固件状态已变化，请重新检查。')
   const startState=current.state[0]
@@ -325,7 +334,7 @@ export async function stage(link, target, image, initial, onProgress, sleep=wait
       await sleep(500)
       const channel=switched()
       insist(channel===1-current.channel,'未收到正确的双耳角色切换通知。','switch-channel')
-      const next=await info(link,recovery)
+      const next=await info(link,true)
       charged(next.levels)
       insist(next.version===current.version && next.channel===channel && same(next.state,[startState,READY]),'连接耳切换后状态不符。','switch-state')
     }

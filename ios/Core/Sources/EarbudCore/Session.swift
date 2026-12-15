@@ -190,8 +190,8 @@ public struct PendingInstallation: Codable, Equatable, Sendable {
             let current = try await wire.inspect()
             try current.eligible(for: target)
             try require(current.sameAs(before), "连接耳、硬件或固件已变化。")
-            try await matchLive(plan.bindings, current.peer)
-            _ = try await wire.continuity(current, expected: snapshot.continuity, beforeStage: true)
+            _ = try await wire.continuity(
+                current, expected: snapshot.continuity, beforeStage: true, snapshotKeys: snapshot.orderedBindings)
             try checkLive()
             step = .writing
             try await wire.programPair(plan, source: current, foreground: foreground, progress: progress)

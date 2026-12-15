@@ -1,4 +1,5 @@
 import {reportURL} from './diagnostic.mjs'
+import {hardwareDifferences} from './firmware.mjs'
 import {programSize,sendPrograms} from './programs.mjs'
 
 const $=id=>document.getElementById(id)
@@ -44,6 +45,13 @@ export function userMessage(r,{pending=false,noPages=false}={}) {
   if(working.includes(r.step)||r.issue==='D401')
     return ['本次安装已停止',noPages?'本次未发送固件数据页，请先不要重复刷写。':'耳机可能已接收部分数据。请保留备份，不要重复刷写。']
   if(r.issue==='D114')return ['需要确认耳机状态','请先不要重新安装或清除数据。']
+  if(r.issue==='D112'&&r.source==='web'){
+    const names=hardwareDifferences([r.a,r.b])
+    const what=names.length?names.join('、'):'启动程序或音频程序'
+    return ['当前仅支持备份',what+'与已验证版本不同。本次没有写入固件。'+
+      (r.zip?'备份已生成，请保存到本机。':'上传排障包即可反馈，无需反复连接。')]
+  }
+  if(r.issue==='D204'&&r.step==='hardware')return ['程序校验未通过','未取得稳定的校验值，无法判断兼容性。本次没有写入固件。']
   if(r.issue==='D304'&&r.zip)return ['固件下载未完成','已保留双耳备份。保持本页和耳机连接，网络恢复后继续下载。尚未写入耳机。']
   const halted=r.source==='zip'||r.step==='import'?'备份未通过检查':'暂时无法刷写'
   const titles={
@@ -167,7 +175,7 @@ export function mountSupport(flow) {
     $('offer').hidden=false
     send.disabled=skip.disabled=input.disabled=send.hidden=false
     skip.textContent='暂不上传'
-    open()
+    if(!options.inlineOnly)open()
   }
   send.onclick=async()=>{
     const incident=current

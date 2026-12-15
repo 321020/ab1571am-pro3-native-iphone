@@ -87,6 +87,11 @@ extension Wire {
                 start = part.end
             }
             try require(start == Flash.size, "备份范围不完整。")
+            try require(info.observed.count == 2, "缺少程序校验值。")
+            let expectedProgram = info.observed[index]
+            try require(
+                digest(data[Flash.boot]) == expectedProgram.boot && digest(data[Flash.dsp]) == expectedProgram.dsp,
+                "备份中的程序与预检校验值不一致。")
             if !info.fast && !initial.ordered.isEmpty {
                 let expected = try await region(UInt8(index), Flash.configRegion)
                 try require(digest(data[Flash.configRegion]) == expected, tag + "的配置区校验失败。")

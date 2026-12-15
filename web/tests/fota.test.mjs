@@ -23,8 +23,14 @@ test('boot and audio checks use both exact regions, reject wrong roles and repor
       return rep
     }})
     if(variant==='wrong role') {await assert.rejects(run,/校验范围/); continue}
-    assert.deepEqual(await run(),{boot:true,dsp:variant==='normal'})
-    assert.deepEqual(queries,[[0,0x3000,0x10000],[0,0x14000,0x1b6000],[1,0x3000,0x10000],[1,0x14000,0x1b6000]])
+    const hw=await run()
+    assert.equal(hw.boot,true)
+    assert.equal(hw.dsp,variant==='normal')
+    assert.deepEqual(hw.byEar[0],{boot:BOOT,dsp:DSP})
+    assert.equal(hw.byEar[1].dsp===DSP,variant==='normal')
+    const expected=[[0,0x3000,0x10000],[0,0x14000,0x1b6000],[1,0x3000,0x10000],[1,0x14000,0x1b6000]]
+    if(variant!=='normal')expected.push(expected[3])
+    assert.deepEqual(queries,expected)
   }
 })
 

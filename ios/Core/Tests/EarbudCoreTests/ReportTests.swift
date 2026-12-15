@@ -3,6 +3,36 @@ import XCTest
 @testable import EarbudCore
 
 final class ReportTests: XCTestCase {
+    func testSharedA3065Compatibility() throws {
+        struct Row: Decodable {
+            let version: String
+            let `case`: String
+            let pair, fast, install: Bool
+        }
+        let input = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
+            .appendingPathComponent("web/tests/a3065-policy.json")
+        let rows = try JSONDecoder().decode([Row].self, from: Data(contentsOf: input))
+        XCTAssertGreaterThanOrEqual(rows.count, 10)
+        for row in rows {
+            let kind = row.case
+            let boot = !["boot", "both"].contains(kind)
+            let dsp = !["dsp", "both"].contains(kind)
+            let mismatch = String(repeating: "ab", count: 32)
+            let info = Inspection(
+                sdk: Flash.sdk, build: Flash.build, version: row.version,
+                levels: [100, kind == "low" ? 59 : 100],
+                states: kind == "mixed" ? [65535,257] : (kind == "busy" ? [785,785] : [65535,65535]),
+                hash: Firmware.original.runningHash, bootMatches: boot, dspMatches: dsp,
+                channel: 1, peer: [5,6], observed: [
+                    ProgramPair(boot: Flash.bootHash, dsp: Flash.dspHash),
+                    ProgramPair(boot: boot ? Flash.bootHash : mismatch, dsp: dsp ? Flash.dspHash : mismatch)
+                ])
+            XCTAssertEqual(info.canVerifyEqualSamples, row.pair, kind)
+            XCTAssertEqual(info.fast, row.fast, kind)
+            XCTAssertEqual(info.installationIssue == nil, row.install, kind)
+        }
+    }
+
     func testWebsiteDownloadContract() throws {
         let path = (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
             .appendingPathComponent("web/tests/firmware.contract.json")

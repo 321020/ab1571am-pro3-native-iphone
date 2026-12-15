@@ -127,6 +127,15 @@ extension Wire {
         return sum
     }
 
+    private func stableProgram(_ role: UInt8, _ range: Range<Int>, _ expected: String) async throws -> String {
+        let first = try await region(role, range)
+        if first != expected {
+            let second = try await region(role, range)
+            try require(second == first, "同一区域两次程序校验值不一致。")
+        }
+        return first
+    }
+
     func inspect(_ progress: OperationProgress = { _, _ in }) async throws -> Inspection {
         progress("检查双耳型号与分区", 0.05)
         let p = try await profile()
@@ -137,16 +146,18 @@ extension Wire {
         let hash = try await region(0, Flash.mcu)
         let peerHash = try await region(1, Flash.mcu)
         try require(hash == peerHash, "双耳主控校验值不一致，已停止。")
-        var boot = true
-        var dsp = true
+        var observed = [ProgramPair]()
         for role: UInt8 in [0, 1] {
             progress("检查启动程序和音频程序", role == 0 ? 0.65 : 0.83)
-            if try await region(role, Flash.boot) != Flash.bootHash { boot = false }
-            if try await region(role, Flash.dsp) != Flash.dspHash { dsp = false }
+            let boot = try await stableProgram(role, Flash.boot, Flash.bootHash)
+            let dsp = try await stableProgram(role, Flash.dsp, Flash.dspHash)
+            observed.append(ProgramPair(boot: boot, dsp: dsp))
         }
         return Inspection(
             sdk: p.sdk, build: p.build, version: state.version, levels: state.levels, states: state.states,
-            hash: hash, bootMatches: boot, dspMatches: dsp, channel: state.channel, peer: p.peer)
+            hash: hash, bootMatches: observed.allSatisfy { $0.boot == Flash.bootHash },
+            dspMatches: observed.allSatisfy { $0.dsp == Flash.dspHash }, channel: state.channel, peer: p.peer,
+            observed: observed)
     }
 
     private func orderedBinding(_ route: [UInt8]) async throws -> [String] {
@@ -203,6 +214,7 @@ extension Wire {
 
     func continuity(
         _ inspection: Inspection, expected: PairContinuity? = nil, beforeStage: Bool = false,
+        snapshotKeys: [String]? = nil,
         verification: (Int, Double) -> Void = { _, _ in }
     ) async throws -> PairContinuity {
         let p = try await profile()
@@ -226,6 +238,9 @@ extension Wire {
             }
             ordered = try await orderedBinding(p.peer)
             if let checked { try require(ordered == checked, "配置与实时识别记录顺序不符。") }
+        } else if beforeStage, let snapshotKeys {
+            let live = try await orderedBinding(p.peer)
+            try require(live == snapshotKeys, "双耳识别记录或连接顺序发生变化。")
         }
         let proof = PairContinuity(samples: pair, ordered: ordered)
         if let expected { try require(proof == expected, "两耳识别记录或连接顺序发生变化。") }

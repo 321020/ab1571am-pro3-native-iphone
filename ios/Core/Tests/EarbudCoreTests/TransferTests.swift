@@ -34,6 +34,7 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
     var incompatible = false
     var interfaceVersion = Flash.version
     var configDigests = 0
+    var dspReads = 0
 
     func close() { connected = false }
     func nextFrame(timeout: TimeInterval) async throws -> Data {
@@ -189,6 +190,12 @@ private func check(_ ok: Bool) throws { if !ok { throw Fault.invalidPacket } }
                 a = end
             }
             if fault == "bad-digest" && q[0] == 21 { hash[0] ^= 2 }
+            if start == Flash.dsp.lowerBound && index == 1 {
+                dspReads += 1
+                if fault == "empty-dsp" { hash = Array(repeating: 0xff, count: 32) }
+                if fault == "unstable-dsp" && dspReads == 1 { hash[0] ^= 1 }
+                if fault == "different-dsp" { hash[0] ^= 1 }
+            }
             if start == 0x7ef000 {
                 configDigests += 1
                 if fault == "late-config" && configDigests == 4 { hash[0] ^= 1 }
@@ -338,12 +345,15 @@ final class TransferTests: XCTestCase {
             link.interfaceVersion = "V310.1.865.12"
             link.incompatible = scenario == "unknown"
             let wire = Wire(link, pause: { _ in })
-            let info = try await wire.inspect()
+            var info = try await wire.inspect()
             XCTAssertFalse(info.fast)
             link.archiveImages = scenario == "copies" ? [images[0],images[0]] : images
             link.fault = scenario
             do {
                 if scenario == "late-config" {
+                    // The synthetic program blocks used here must pass the
+                    // independent readback comparison before the late fault.
+                    info.observed = images.map { ProgramPair(boot: digest($0[Flash.boot]), dsp: digest($0[Flash.dsp])) }
                     _ = try await wire.capture(info) { _, _ in }
                     XCTFail("Changed configuration digest must stop capture")
                 } else {
@@ -377,6 +387,60 @@ final class TransferTests: XCTestCase {
             XCTAssertNil(link.calls[0x402])
             XCTAssertNil(link.calls[0x1c11])
         }
+    }
+
+    @MainActor func testStableMismatchAndReadErrorsStaySeparate() async throws {
+        for reason in ["empty-dsp", "unstable-dsp", "different-dsp"] {
+            let link = Pair()
+            link.fault = reason
+            let s = EarbudSession(testLink: link, pause: { _ in })
+            do {
+                let observed = try await s.inspect()
+                XCTAssertEqual(reason, "different-dsp")
+                XCTAssertFalse(observed.fast)
+                XCTAssertEqual(link.dspReads, 2)
+                let warning = try XCTUnwrap(observed.installationIssue)
+                XCTAssertTrue(warning.contains("另一耳的音频程序"))
+                XCTAssertEqual(FailureStage.hardware.classify(warning).issue, "D112")
+                XCTAssertThrowsError(try observed.eligible(for: .native))
+            } catch {
+                XCTAssertNotEqual(reason, "different-dsp")
+                XCTAssertEqual(FailureStage.hardware.classify(error.localizedDescription).issue, "D204")
+                XCTAssertEqual(s.step, .closed)
+            }
+            XCTAssertTrue(link.modes.isEmpty)
+            XCTAssertNil(link.calls[0x402])
+        }
+    }
+
+    @MainActor func testDifferentProgramsPermitOnlyVerifiedDiagnosticBackup() async throws {
+        let (link, _) = try fixture(.native)
+        var images = try XCTUnwrap(link.archiveImages)
+        for i in 0...1 {
+            images[i].replaceSubrange(0x7f0000..<Flash.size, with: syntheticSettings(UInt8(11+i*22), [0,1,0]))
+        }
+        images[1][Flash.dsp.upperBound-1] ^= 1
+        for i in 0...1 { images[i][Flash.mcu.lowerBound+1024] ^= 1 }
+        link.archiveImages = images
+        link.incompatible = true
+        let s = EarbudSession(testLink: link, pause: { _ in })
+        let info = try await s.inspect()
+        XCTAssertTrue(info.canVerifyEqualSamples)
+        XCTAssertNil(info.current)
+        XCTAssertFalse(info.fast)
+        XCTAssertNotNil(info.installationIssue)
+        let zip = try await s.backup()
+        XCTAssertTrue(try LocalArchive.decode(zip).images == images)
+        XCTAssertNotNil(s.support.attachment)
+        XCTAssertNil(try BackupReference.read(zip).target)
+        try s.confirmExport(of: zip)
+        do {
+            try await s.prepare(.native, package: XCTUnwrap(link.targetBytes))
+            XCTFail("Diagnostic images cannot release a package")
+        } catch { XCTAssertTrue(error.localizedDescription.contains("音频程序")) }
+        XCTAssertTrue(link.modes.isEmpty)
+        XCTAssertNil(link.calls[0x402])
+        XCTAssertNil(link.calls[0x1c11])
     }
 
     @MainActor func testSameWebD201Archive() async throws {

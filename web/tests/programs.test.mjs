@@ -105,6 +105,16 @@ test('invalid receipt or corrupted copy never presents an attachment as accepted
  assert.equal(programSize(live.snapshot(Error('aborted'))),0)
  assert.equal(f.mock.callCount(),2)
 })
+test('a diagnostic backup with repeated identity records cannot provide an attachment',async()=>{
+ const images=[fixture(0,0),fixture(1,0)]
+ images[1].set(images[0].subarray(0x7f0000),0x7f0000)
+ images[1][0x420000]^=1
+ const log=newReport('web')
+ await log.archive(images)
+ const r=log.snapshot(null,'D112')
+ assert.equal(r.binding,'same')
+ assert.equal(programSize(r),0)
+})
 test('invalid or incomplete archives cannot supply firmware',async()=>{
  const log=newReport('zip');log.step('offline')
  await assert.rejects(readArchive(new Blob(['test']),log.archive))

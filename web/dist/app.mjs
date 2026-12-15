@@ -209,7 +209,7 @@ function useFastBackup() {
 // Choose exactly once before the user confirms. Never retry a transfer in
 // another mode. A complete staged pair needs verification only, no page writes.
 function transferMode() {
-  if (!device || !profile || !image || !isIssuedRelease(image,device,choice)) return null
+  if (!device || !profile || !image || packageIssue || !isIssuedRelease(image,device,choice,resumeStaged)) return null
   if (resumeStaged) return 'background'
   if (allowsActive(image,device,choice)) return 'active'
   if (!testedSource(device,profile) && supportsPackage(device,profile)) return 'background'
@@ -636,7 +636,8 @@ function prepare() {
     $('task').scrollIntoView?.({block:'nearest'})
     const initial=await inspect(link,{readOnly:true})
     backupEligible(initial)
-    if(initial.channel!==device.channel || initial.hash!==device.hash || initial.version!==device.version) throw fault(new Error('连接耳或固件已变化，请重新连接。'),'role-state')
+    if(initial.channel!==device.channel || initial.hash!==device.hash || initial.version!==device.version ||
+       initial.state.some((v,i)=>v!==device.state[i])) throw fault(new Error('连接耳、状态或固件已变化，请重新连接。'),'role-state')
     const {images:backups,proofs}=quick
       ? await fastBackup(link,profile,initial,update,log.areas)
       : {images:await backup(link,peer,(n,total,checking)=>{
@@ -669,6 +670,14 @@ function prepare() {
     snapshots=backups
     phase='archived'
     flow.record('archive','ok',100)
+    // A D112 at preflight predates the verified backup. Make a fresh,
+    // optional attachment available only now, without another failure event.
+    if(packageIssue){
+      // Keep the failure attributed to hardware, not the successful archive.
+      log.step('hardware')
+      log.progress(0,1)
+      support.show(log.snapshot(null,'D112'),{inlineOnly:true})
+    }
     if(choice) await preparePackage()
   })
 }
@@ -742,7 +751,7 @@ $('approve').onclick=()=>{
     if(!supportsPackage(device,profile) || !isIssuedRelease(image,device,choice) ||
       (await checkStagedSnapshot(snapshots,choice))!==resumeStaged) throw new Error('固件或暂存区不符合写入条件。')
     if(restoreFrom) await checkBindings(link,peer,restoreFrom.proofs)
-    await matchPair(link,peer,samples,false,profile)
+    await matchPair(link,peer,samples,false,profile,await backupBindings(snapshots))
     if(!planIsCurrent()) throw fault(new Error('连接或目标固件已变化，已停止。'),'retry-check')
     transaction=await stage(link,choice,image,device,update,undefined,resumeStaged,confirmedPlan.mode,()=>{
       if(document.hidden || pending || localStorage.getItem(key))

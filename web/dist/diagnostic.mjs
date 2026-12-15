@@ -1,6 +1,6 @@
 // Only fixed, non-identifying observations may enter this object.
 // The UI never serializes an Error, profile, transport, archive, UUID or raw response.
-import {ORIGINAL,PATCHED,POPUP_MCU,targetForHash,BOOT,DSP,sha256,inspectConfigPair} from './firmware.mjs'
+import {ORIGINAL,PATCHED,POPUP_MCU,targetForHash,BOOT,DSP,sha256,inspectConfigPair,hardwareDifferences} from './firmware.mjs'
 import {capturePrograms} from './programs.mjs'
 import {newEvidence,programMap} from './evidence.mjs'
 export const reportURL='https://www.helious.xyz/pro3/api/report'
@@ -98,7 +98,7 @@ export function advice(r) {
  if(r.sample!==unknown)checks.push(sampleText[r.sample])
  if(r.binding!==unknown)checks.push(bindingText[r.binding])
  if(r.binding==='distinct' && ['ff','zero','equal'].includes(r.sample)) checks.push('固定页无法区分双耳，但独立记录不同，存在抽样误判。')
- if([r.a,r.b].some(e=>e.boot!==unknown && e.boot!==BOOT||e.dsp!==unknown && e.dsp!==DSP))checks.push('启动程序或 DSP 未匹配')
+ if(r.issue==='D112')checks.push(...hardwareDifferences([r.a,r.b]).map(part=>part+'未匹配'))
  const stop=['sent','reboot'].includes(r.step)?reasons.D402[1]:writing.has(r.step)?reasons.D401[1]:action
  return {title, action:stop, info:[...items,...checks], firmware:firmwareName(r.a.mcu)}
 }
@@ -195,7 +195,8 @@ export function newReport(source) {
   const direct=new Map([
     ['service','D102'],['open','D102'],['timeout','D104'],['malformed','D105'],['write-end','D104'],['read-end','D104'],
     ['version-pair','D111'],['mcu-pair','D111'],['build','D111'],['config-digest','D204'],
-    ['digest-scope','D204'],['digest-drift','D204'],['digest-read','D204'],['page-format','D204'],
+    ['digest-scope','D204'],['digest-empty','D204'],['digest-drift','D204'],['digest-read','D204'],['page-format','D204'],
+    ['mcu-invalid','D204'],
     ['nvdm-gate','D301'],['nvdm-key','D302'],['nvdm-duplicate','D302'],['nvdm-binding','D203'],
     ['nvdm-model','D110'],['identity-value','D203'],['identity-format','D203'],['role-drift','D202'],
     ['archive-target','D305'],['packet','D305'],['mcu-payload','D305'],['content','D304'],

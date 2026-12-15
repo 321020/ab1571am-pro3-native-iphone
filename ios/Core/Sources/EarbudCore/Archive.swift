@@ -67,6 +67,7 @@ struct Snapshot: Sendable {
     let images: [Data]
     let coverage: [Coverage]?
     let bindings: [String]
+    let orderedBindings: [String]
     let continuity: PairContinuity
     let features: [FeaturePreferences]
     let diagnostics: [PreferenceSummary]
@@ -96,6 +97,7 @@ struct Snapshot: Sendable {
         self.hash = hash
         self.coverage = coverage
         bindings = keys.sorted()
+        orderedBindings = keys
         let samples = images.map { $0.subdata(in: Flash.sample..<(Flash.sample + 256)) }
         continuity = PairContinuity(samples: samples, ordered: samples[0] == samples[1] ? keys : [])
         features = observed

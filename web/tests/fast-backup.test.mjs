@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {frame,identifyModel,backup,fastBackup,canFastBackup,pairSamples,matchPair} from '../dist/reader.mjs'
 import {newReport} from '../dist/diagnostic.mjs'
 import {testedSource} from '../dist/fota.mjs'
-import {ORIGINAL,PATCHED,sha256,verifySnapshot,stagingEmpty,checkStagedSnapshot} from '../dist/firmware.mjs'
+import {ORIGINAL,PATCHED,sha256,verifySnapshot,stagingEmpty,checkStagedSnapshot,backupBindings} from '../dist/firmware.mjs'
 import {makeArchive,readArchive} from '../dist/archive.mjs'
 
 const files=[process.env.PRO3_CONNECTED,process.env.PRO3_PEER]
@@ -233,7 +233,7 @@ test('full .12 backup with blank samples retains ordered proof through stage and
 test('full backup never accepts equal pages without pinned preflight and fresh live proof',async()=>{
   const data=blankSamples()
   const link=simulate(data),p=await modelFor(link)
-  for(const d of [undefined,{...v12,version:'V310.1.865.13'},{...v12,hash:'1'.repeat(64)},
+  for(const d of [undefined,{...v12,version:'invalid'},{...v12,hash:'1'.repeat(64)},
     {...v12,levels:[59,60]},{...v12,state:[65535,257]}]){
     await assert.rejects(backup(link,p.peer,undefined,p,d),/无法区分/)
   }
@@ -262,4 +262,27 @@ test('full backup stops on damaged config, a changed role or a late digest misma
   const late=simulate(data,({id,f})=>{if(id===0x431&&++digests===3)f[22]^=1},records)
   await assert.rejects(backup(late,p.peer,count,p,v12),/校验值不一致/)
   assert.equal(finished,0)
+})
+
+test('a new interface version alone can prove the same pinned pair but cannot enable fast mode',async()=>{
+  const data=blankSamples()
+  const link=simulate(data,undefined,records)
+  const p=await modelFor(link), d={...v12,version:'V310.1.865.13'}
+  assert.equal(canFastBackup(p,d),false)
+  assert.equal(testedSource(d,p),false)
+  const images=await backup(link,p.peer,undefined,p,d)
+  assert.deepEqual(images,data)
+  await matchPair(link,p.peer,pairSamples(images),false,p)
+  assert.deepEqual(link.reads.map(x=>x.size),[32768,32768])
+})
+
+test('distinct stable sample pages alone cannot mask replaced or reversed live identities',async()=>{
+  const data=blankSamples()
+  data[1][0x7f8300]=1
+  const link=simulate(data,undefined,records),p=await modelFor(link)
+  const keys=await backupBindings(data), samples=pairSamples(data)
+  await matchPair(link,p.peer,samples,false,p,keys)
+  for(const key of [(role,n)=>records(1-role,n),(_,n)=>records(1,n)]){
+    await assert.rejects(matchPair(simulate(data,undefined,key),p.peer,samples,false,p,keys),/识别记录/)
+  }
 })

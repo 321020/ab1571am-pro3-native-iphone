@@ -220,8 +220,8 @@ func replay(p Report) []string {
 		add("D110 型号标识不在已验证范围。")
 	}
 	if one(p.Sample, "ff zero equal") {
-		if p.Web == 8 || p.Issue == "D201" {
-			add("D201 固定页相同，旧版会在此停止。")
+		if p.Issue == "D201" {
+			add("D201 固定页相同，未取得足够的双耳核对依据。")
 		} else {
 			add("固定页内容相同。仅凭该页不能判定是否为同一耳。")
 		}
@@ -247,10 +247,10 @@ func replay(p Report) []string {
 		if e.State >= 0 && (e.State != 0xffff && e.State != 257 || p.A.State >= 0 && p.B.State >= 0 && p.A.State != p.B.State) {
 			add("D114 " + ear + "状态异常或双耳状态不同，请先核实。")
 		}
-		if e.Boot != "-" && e.Boot != boot {
+		if p.Issue != "D204" && e.Boot != "-" && e.Boot != boot {
 			add("D112 " + ear + "启动程序不同。")
 		}
-		if e.DSP != "-" && e.DSP != dsp {
+		if p.Issue != "D204" && e.DSP != "-" && e.DSP != dsp {
 			add("D112 " + ear + "音频程序不同。")
 		}
 		if p.Web >= 13 {

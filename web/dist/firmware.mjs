@@ -11,6 +11,30 @@ export const ROLLBACK = 'eb27b920ee9bd52a9b3fa9a3f8ac024e34d4e035d5228eb0d2f7e30
 
 export const BOOT = 'd317425d5cd7a0525fd80c719fb3caef9474b8bd50d93c19794cabba7275de28'
 export const DSP = '5f4f3e3da51cfd62163b7f1234fccc8123a3b89bd520ed7cf254ba3df022e469'
+export const FAST_VERSION = 'V310.1.865.11'
+export const programRegions = Object.freeze([
+  Object.freeze({name:'boot',label:'启动程序',start:0x3000,end:0x13000,expected:BOOT}),
+  Object.freeze({name:'dsp',label:'音频程序',start:0x14000,end:0x1ca000,expected:DSP})
+])
+export const validDigest = value => /^[0-9a-f]{64}$/.test(value) && !/^([0f])\1{63}$/.test(value)
+
+export function hardwareDifferences(ears) {
+  const issues=[]
+  for(const [i,ear] of ears.entries())for(const region of programRegions){
+    if(validDigest(ear?.[region.name])&&ear[region.name]!==region.expected)
+      issues.push((i?'另一耳':'连接耳')+'的'+region.label)
+  }
+  return issues
+}
+
+// A diagnostic backup may contain a different program. Verify the captured
+// bytes against this pair's observations, never add them to the release set.
+export async function verifyObservedPrograms(image,ear,observed) {
+  for(const {name,start,end} of programRegions){
+    insist(validDigest(observed?.[name])&&await sha256(image.subarray(start,end))===observed[name],
+      '备份中的程序与预检校验值不一致。','digest-read',ear,start)
+  }
+}
 const FLASH_SIZE = 0x800000
 const MCU_START = 0x1ca000
 const MCU_SIZE = 0x23e000
@@ -260,9 +284,10 @@ export async function verifyHardware(images,expectedHash) {
 
 // Bind a validated download to the checked, currently connected source.
 // The updater rechecks the active hash, state, charge and transfer scope.
-export function isIssuedRelease(image,source,target) {
+export function isIssuedRelease(image,source,target,stored) {
   const proof=issued.get(image)
   return !!proof && proof.source===source && proof.target===target &&
+    (stored===undefined || stored===proof.stored) &&
     source.hash===proof.hash && source.version===proof.version &&
     source.channel===proof.channel && proof.state===source.state.join(',')
 }
@@ -276,6 +301,8 @@ export function activeCandidate(image,source,target) {
 export async function prepareRelease(images,source,profile,target,restore,onDownload,options={}) {
   const url=releaseURL(target)
   const dest=catalog[target]
+  check(profile?.hardware?.boot!==false && profile?.hardware?.dsp!==false,
+    '启动程序或 DSP 与已验证版本不同，仅可备份。')
   check(profile?.model===MODEL && profile.peer instanceof Uint8Array &&
     profile.peer.length===2 && profile.peer[0]===5 && profile.sdk && profile.build,
     '双耳型号或连接角色未核实。')
@@ -298,7 +325,7 @@ export async function prepareRelease(images,source,profile,target,restore,onDown
   // No user bytes are copied into the outgoing data, including on restoration.
   onDownload?.()
   const delivery=await fetchRelease(target,options)
-  issued.set(delivery,{source,target,hash:source.hash,version:source.version,channel:source.channel,
+  issued.set(delivery,{source,target,stored,hash:source.hash,version:source.version,channel:source.channel,
     state:source.state.join(','),url,
     activeCandidate:!stored && profile.knownBuild===true && profile.hardware?.boot===true &&
       profile.hardware.dsp===true && targetForHash(source.hash)!==null})

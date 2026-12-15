@@ -1,5 +1,6 @@
 // Read-only RACE over Airoha_APP RFCOMM. The FOTA module shares only the framer.
-import {checkLayout, MODEL, bindingHash, backupBindings, configBindings, sha256, DSP, targetForHash} from './firmware.mjs'
+import {checkLayout, MODEL, bindingHash, backupBindings, configBindings, sha256, DSP, targetForHash,
+  verifyObservedPrograms, validDigest, FAST_VERSION} from './firmware.mjs'
 import {fault,insist,note} from './evidence.mjs'
 const BASE = 0x08000000
 const SIZE = 8 * 1024 * 1024
@@ -10,7 +11,7 @@ const BUILD = '2026/10/12 15:44:12 GMT +08:00'
 
 // This page differed between ears in the reference pair and contained several
 // initial NVDM records. Use opaque bytes in memory as a continuity check only.
-// Identical pages require stronger proof on a known build. A page alone
+// Identical pages require independent local proof. A page alone
 // is not a serial ID. A new session cannot inherit the alternate proof.
 const SAMPLE = 0x087f8300
 const orderedAnchors = new WeakMap()
@@ -186,7 +187,7 @@ function compareAnchors(link,seen,expected,allowSwap=false) {
       seen[1]===expected[1]?'identity-local':'identity-pair')
 }
 
-// An NVDM block can move. For a verified program, use two independent
+// An NVDM block can move. Use two independent
 // sources: an exact digest-checked read of each final region and the live
 // per-role key getters. Values and derived identifiers stay in memory.
 async function proveCollision(link,profile,samples,progress,observe) {
@@ -285,6 +286,7 @@ export async function backup(link, peer, onProgress = () => {}, profile, device,
       if (done < total && done % 16384 === 0) onProgress(done, total)
     })
     if(orderedAnchors.has(samples))await verifyConfigRegion(link,images.length,image.subarray(CONFIG_START))
+    if(profile?.hardware?.byEar)await verifyObservedPrograms(image,images.length,profile.hardware.byEar[images.length])
     await continuity(link, route, samples, profile)
     images.push(image)
   }
@@ -323,18 +325,27 @@ async function deviceDigest(link, role, start, end) {
   return hash
 }
 
-// The .12 interface can report the same pinned programs as .11. Its only
-// additional capability here is a read-only proof when the samples collide.
-function canCheckPair(profile, device) {
-  return profile?.model===MODEL && profile.knownBuild===true && profile.hardware?.boot===true &&
-    profile.hardware.dsp===true && ['V310.1.865.11','V310.1.865.12'].includes(device?.version) &&
-    targetForHash(device.hash)!==null && device.levels?.length===2 &&
+// The interface version is a setting, not the MCU identity. This predicate
+// only permits additional read-only checks, never staging or fast transfer.
+export function canCheckPair(profile, device) {
+  const hw=profile?.hardware
+  const measured=hw?.byEar?.length===2 && hw.byEar.every(e=>validDigest(e.boot)&&validDigest(e.dsp))
+  const pinned=profile?.knownBuild===true && targetForHash(device?.hash)!==null &&
+    hw?.boot===true && hw.dsp===true
+  // D112 cannot enter prepareRelease. Retain a read-only route for the
+  // programs that most need inspection, even when their MCU is unfamiliar.
+  const diagnostic=measured && (hw.boot===false || hw.dsp===false) &&
+    !!profile.sdk && !!profile.build && validDigest(device?.hash)
+  return profile?.model===MODEL && (pinned || diagnostic) &&
+    /^V[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,4}\.[0-9]{1,4}$/.test(device?.version) &&
+    device.levels?.length===2 &&
     device.levels.every(n=>Number.isInteger(n) && n>=60 && n<=100) &&
     device.state?.length===2 && device.state[0]===device.state[1] && [0xffff,0x0101].includes(device.state[0])
 }
 
 export function canFastBackup(profile, device) {
-  return device?.version==='V310.1.865.11' && canCheckPair(profile,device)
+  return device?.version===FAST_VERSION && profile?.hardware?.boot===true &&
+    profile.hardware.dsp===true && canCheckPair(profile,device)
 }
 
 export async function fastBackup(link, profile, device, onProgress=()=>{},observe) {
@@ -393,6 +404,7 @@ export async function fastBackup(link, profile, device, onProgress=()=>{},observ
       if (role*SIZE+end<total) onProgress(role*SIZE+end,total,'已核对'+ear+'的'+label)
     }
     if (verified!==SIZE || start!==SIZE) throw new Error('快速备份的校验范围不完整。')
+    if(profile.hardware.byEar)await verifyObservedPrograms(image,role,profile.hardware.byEar[role])
     await continuity(link,route,samples,profile)
     proofs.push({read,shared,blank:SIZE-read-shared,regions:ranges.length})
     images.push(image)
@@ -409,13 +421,14 @@ export function pairSamples(images) {
   if(orderedAnchors.has(images))orderedAnchors.set(samples,orderedAnchors.get(images))
   return samples
 }
-export async function matchPair(link, peer, before, allowSwap = false, profile) {
+export async function matchPair(link, peer, before, allowSwap = false, profile, snapshotKeys) {
   if(orderedAnchors.has(before)){
     const current=await continuity(link,peer,undefined,profile,pair=>
       proveCollision(link,profile,pair,()=>{}))
     if(!orderedAnchors.has(current) || !current.every((s,i)=>same(s,before[i])))
       throw new Error('备份数据与初始连接不符，已停止。')
     compareAnchors(link,orderedAnchors.get(current),orderedAnchors.get(before),allowSwap)
+    if(snapshotKeys)compareAnchors(link,orderedAnchors.get(current),snapshotKeys,allowSwap)
     return
   }
   const current = await continuity(link, peer, undefined, profile)
@@ -423,6 +436,8 @@ export async function matchPair(link, peer, before, allowSwap = false, profile) 
   if (!equal(before[0],before[1]) && !(allowSwap && equal(before[1],before[0]))) {
     throw new Error('无法确认仍为备份时的同一副耳机，请停止操作。')
   }
+  // Distinct samples can also be stable across an identity change.
+  if(snapshotKeys)compareAnchors(link,await liveBindings(link,peer),snapshotKeys,allowSwap)
 }
 
 async function liveBindings(link,peer) {

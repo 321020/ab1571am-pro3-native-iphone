@@ -1,0 +1,12 @@
+[
+  {"version":"V310.1.865.11","case":"stock","pair":true,"fast":true,"install":true},
+  {"version":"V310.1.865.12","case":"stock","pair":true,"fast":false,"install":true},
+  {"version":"V310.1.865.13","case":"stock","pair":true,"fast":false,"install":true},
+  {"version":"V310.1.865.200","case":"stock","pair":true,"fast":false,"install":true},
+  {"version":"V310.1.865.11","case":"boot","pair":true,"fast":false,"install":false},
+  {"version":"V310.1.865.12","case":"dsp","pair":true,"fast":false,"install":false},
+  {"version":"V310.1.865.13","case":"both","pair":true,"fast":false,"install":false},
+  {"version":"V310.1.865.11","case":"low","pair":false,"fast":false,"install":false},
+  {"version":"V310.1.865.12","case":"busy","pair":false,"fast":false,"install":false},
+  {"version":"V310.1.865.13","case":"mixed","pair":false,"fast":false,"install":false}
+]
